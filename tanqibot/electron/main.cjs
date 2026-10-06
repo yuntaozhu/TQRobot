@@ -1,0 +1,344 @@
+const { app, BrowserWindow, ipcMain } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const { spawn } = require("child_process");
+const http = require("http");
+const classroom = require("./classroom.cjs");
+
+let mainWindow = null;
+let child = null;
+let spawnedByUs = false;
+const procLogs = [];
+
+function isDev() {
+  return !app.isPackaged;
+}
+
+function pushLog(line) {
+  const text = String(line).replace(/\r/g, "").trimEnd();
+  if (!text) return;
+  for (const row of text.split("\n")) {
+    procLogs.push(row);
+  }
+  if (procLogs.length > 200) procLogs.splice(0, procLogs.length - 200);
+}
+
+function findBumiServer() {
+  const packed = path.join(process.resourcesPath || "", "BumiServer", "BumiServer.exe");
+  const repo = path.join(__dirname, "..", "..");
+  const candidates = [
+    packed,
+    path.join(repo, "dist-autoip", "BumiServer", "BumiServer.exe"),
+    path.join(repo, "dist", "BumiServer", "BumiServer.exe"),
+  ];
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+function requestJson(pathname, opts = {}) {
+  const method = opts.method || "GET";
+  const timeoutMs = opts.timeoutMs || 3000;
+  const payload = opts.body ? Buffer.from(JSON.stringify(opts.body)) : null;
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: "127.0.0.1",
+        port: 9550,
+        path: pathname,
+        method,
+        timeout: timeoutMs,
+        headers: payload
+          ? { "Content-Type": "application/json", "Content-Length": payload.length }
+          : {},
+      },
+      (res) => {
+        let raw = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => {
+          raw += c;
+        });
+        res.on("end", () => {
+          let json = null;
+          try {
+            json = raw ? JSON.parse(raw) : null;
+          } catch (_) {}
+          resolve({ status: res.statusCode, json, raw });
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("timeout"));
+    });
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function robotOnline(state) {
+  if (!state) return false;
+  if (state.connected === true) return true;
+  const mode = Number(state.mode);
+  const frames = Number(state.frames || 0);
+  return Number.isFinite(mode) && mode >= 0 && frames > 0;
+}
+
+async function getState() {
+  try {
+    const r = await requestJson("/api/state", { timeoutMs: 1500 });
+    return r.json;
+  } catch {
+    return null;
+  }
+}
+
+async function getDiagHint() {
+  try {
+    const r = await requestJson("/api/diag", { timeoutMs: 2000 });
+    const lines = (r.json && r.json.log) || [];
+    return lines.slice(-12).map((x) => (x && x.msg) || String(x));
+  } catch {
+    return procLogs.slice(-12);
+  }
+}
+
+function spawnServer() {
+  const exe = findBumiServer();
+  if (!exe) {
+    return {
+      ok: false,
+      error: "找不到 BumiServer.exe。请确认 dist-autoip/BumiServer 存在。",
+    };
+  }
+  child = spawn(exe, [], {
+    cwd: path.dirname(exe),
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  spawnedByUs = true;
+  child.stdout.on("data", (buf) => pushLog(buf.toString("utf8")));
+  child.stderr.on("data", (buf) => pushLog(buf.toString("utf8")));
+  child.on("exit", (code) => {
+    pushLog(`BumiServer exit code=${code}`);
+    child = null;
+    spawnedByUs = false;
+  });
+  return { ok: true, exe };
+}
+
+async function waitHttp(ms = 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const s = await getState();
+    if (s) return s;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return null;
+}
+
+async function waitRobot(ms = 22000) {
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < ms) {
+    last = await getState();
+    if (robotOnline(last)) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
+function failMsg(state, extraLogs) {
+  const hints = extraLogs && extraLogs.length ? extraLogs : procLogs.slice(-12);
+  const joined = hints.join(" | ");
+  if (/未见 192\.168\.55|不在 192\.168\.55|PING .* FAIL|does not match an available interface/i.test(joined)) {
+    return "电脑还没进 192.168.55.x。请先连 VONETS 热点，确认 ipconfig 是 192.168.55.100 这类地址，再点连接。";
+  }
+  if (/Port 9550 already in use|已经.*占用/i.test(joined)) {
+    return "9550 已被另一个 BumiServer 占用。请关掉所有 BumiServer 黑窗口，只留一个再连。";
+  }
+  if (state && state.ok && (state.mode === -1 || state.mode == null)) {
+    return "BumiServer 网页服务已起来，但没收到机器人状态。检查 Bumi 是否开机、网线/VONETS 是否通，并关掉多余的 BumiServer。";
+  }
+  return "未能连上小布米。" + (hints[0] ? ` 日志：${hints.slice(-3).join("；")}` : "");
+}
+
+async function connectBumi() {
+  let existing = await getState();
+  if (!existing) {
+    const spawned = spawnServer();
+    if (!spawned.ok) return spawned;
+    existing = await waitHttp(20000);
+    if (!existing) {
+      return { ok: false, error: "BumiServer 启动后 9550 无响应。", logs: procLogs.slice(-20) };
+    }
+  }
+
+  if (robotOnline(existing)) {
+    return { ok: true, reused: true, state: existing };
+  }
+
+  const state = await waitRobot(22000);
+  if (robotOnline(state)) {
+    return { ok: true, reused: !spawnedByUs, state };
+  }
+
+  const logs = await getDiagHint();
+  return {
+    ok: false,
+    error: failMsg(state, logs),
+    logs,
+    state: state || existing,
+  };
+}
+
+async function bumiFetch(payload) {
+  const method = (payload && payload.method) || "GET";
+  const pathname = (payload && payload.path) || "/api/state";
+  const body = payload && payload.body;
+  try {
+    const r = await requestJson(pathname, { method, body, timeoutMs: payload && payload.timeoutMs ? payload.timeoutMs : 8000 });
+    return { ok: r.status < 400, status: r.status, data: r.json };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".mp3": "audio/mpeg",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".map": "application/json",
+};
+
+function outDir() {
+  return path.join(__dirname, "..", "out");
+}
+
+function resolveStatic(dir, urlPath) {
+  let p = decodeURIComponent((urlPath || "/").split("?")[0]);
+  if (!p || p === "/") p = "/index.html";
+  if (p.endsWith("/")) p += "index.html";
+  const root = path.normalize(dir);
+  const file = path.normalize(path.join(root, p));
+  if (!file.startsWith(root)) return path.join(root, "index.html");
+  if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
+  const indexed = path.join(file, "index.html");
+  if (fs.existsSync(indexed)) return indexed;
+  return path.join(root, "index.html");
+}
+
+function startUiServer() {
+  const dir = outDir();
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      try {
+        const file = resolveStatic(dir, req.url || "/");
+        const ext = path.extname(file).toLowerCase();
+        res.setHeader("Content-Type", MIME[ext] || "application/octet-stream");
+        fs.createReadStream(file).on("error", () => {
+          res.statusCode = 404;
+          res.end("not found");
+        }).pipe(res);
+      } catch (e) {
+        res.statusCode = 500;
+        res.end(String(e));
+      }
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve(addr && addr.port);
+    });
+    server.on("error", reject);
+  });
+}
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1024,
+    minHeight: 700,
+    title: "tanqiBot",
+    backgroundColor: "#061018",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  mainWindow.maximize();
+  if (isDev()) {
+    await mainWindow.loadURL("http://localhost:3000");
+  } else {
+    const port = await startUiServer();
+    await mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+  }
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+  async function wrap(fn, arg) {
+    try {
+      const data = await fn(arg);
+      if (data && typeof data === "object" && data.ok === false) return data;
+      return { ok: true, ...(data && typeof data === "object" && !Array.isArray(data) ? data : { data }) };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
+  }
+
+  app.whenReady().then(() => {
+    ipcMain.handle("tanqi:connectBumi", connectBumi);
+    ipcMain.handle("tanqi:bumiFetch", (_e, payload) => bumiFetch(payload));
+    ipcMain.handle("tanqi:procLogs", () => procLogs.slice(-40));
+    ipcMain.handle("tanqi:getClassroom", () => ({ ok: true, config: classroom.loadConfig() }));
+    ipcMain.handle("tanqi:saveClassroom", (_e, partial) => {
+      try {
+        return { ok: true, config: classroom.saveConfig(partial) };
+      } catch (e) {
+        return { ok: false, error: e.message || String(e) };
+      }
+    });
+    ipcMain.handle("tanqi:listPrinterPorts", async () => {
+      const listed = await classroom.listPorts();
+      if (Array.isArray(listed)) return { ok: true, ports: listed };
+      return { ok: false, ports: listed.ports || [], error: listed.error };
+    });
+    ipcMain.handle("tanqi:printerTest", () => wrap(() => classroom.testPage()));
+    ipcMain.handle("tanqi:printerPrint", (_e, payload) => wrap(() => classroom.printBitmap(payload)));
+    ipcMain.handle("tanqi:generateImage", (_e, payload) =>
+      wrap(() => classroom.generateIdeogram(payload && payload.prompt, payload && payload.seed))
+    );
+    ipcMain.handle("tanqi:fetchDataUrl", (_e, url) => wrap(() => classroom.fetchDataUrl(url)));
+    ipcMain.handle("tanqi:deviceChat", (_e, payload) => wrap(() => classroom.deviceChat(payload && payload.text)));
+    ipcMain.handle("tanqi:deviceVoice", (_e, payload) =>
+      wrap(() => classroom.deviceVoice(payload && payload.wavBase64))
+    );
+    return createWindow();
+  });
+  app.on("window-all-closed", () => {
+    if (spawnedByUs && child && !child.killed) {
+      try {
+        child.kill();
+      } catch (_) {}
+    }
+    app.quit();
+  });
+}

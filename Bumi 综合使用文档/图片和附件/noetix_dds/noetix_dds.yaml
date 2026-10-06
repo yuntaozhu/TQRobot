@@ -1,0 +1,11 @@
+version: "3.8"
+
+services:
+  noetix_dds:
+    image: noetix_dds:arm64
+    container_name: noetix_dds
+    network_mode: host
+    volumes:
+      - /home/noetix/work:/home/noetix/work:rw
+    stdin_open: true
+    tty: true

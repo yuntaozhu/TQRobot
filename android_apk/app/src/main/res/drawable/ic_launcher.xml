@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background circle -->
+    <path
+        android:fillColor="#0a0a14"
+        android:pathData="M0,0h108v108H0z"/>
+    <!-- Robot head outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4fc3f7"
+        android:strokeWidth="2"
+        android:pathData="M34,28 L74,28 Q82,28 82,36 L82,62 Q82,70 74,70 L34,70 Q26,70 26,62 L26,36 Q26,28 34,28 Z"/>
+    <!-- Left eye -->
+    <path
+        android:fillColor="#4fc3f7"
+        android:pathData="M42,42 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0"/>
+    <!-- Right eye -->
+    <path
+        android:fillColor="#4fc3f7"
+        android:pathData="M66,42 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0"/>
+    <!-- Antenna -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4fc3f7"
+        android:strokeWidth="2"
+        android:pathData="M54,28 L54,14"/>
+    <!-- Antenna tip -->
+    <path
+        android:fillColor="#ec407a"
+        android:pathData="M54,14 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0"/>
+    <!-- Body -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4fc3f7"
+        android:strokeWidth="1.5"
+        android:pathData="M44,72 L44,90 Q44,94 48,94 L60,94 Q64,94 64,90 L64,72"/>
+    <!-- Left arm -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4fc3f7"
+        android:strokeWidth="1.5"
+        android:pathData="M34,36 Q24,28 20,22"/>
+    <!-- Right arm -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4fc3f7"
+        android:strokeWidth="1.5"
+        android:pathData="M74,36 Q84,28 88,22"/>
+    <!-- Text BUMI -->
+    <path
+        android:fillColor="#4fc3f7"
+        android:pathData="M30,102 L78,102 L78,105 L30,105 Z"
+        android:strokeWidth="0"/>
+</vector>

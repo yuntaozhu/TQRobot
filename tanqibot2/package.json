@@ -1,0 +1,70 @@
+{
+  "name": "tanqibot2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "探奇课堂桌面端（旧固件 2 轴 ControlCmd）— 连接小布米后再进舞台剧 / 课程",
+  "author": "Tanqi",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "npx serve out -p 3001",
+    "electron": "electron .",
+    "electron:dev": "concurrently -k \"next dev -p 3001\" \"wait-on http://localhost:3001 && electron .\"",
+    "pack": "next build && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "lucide-react": "^0.460.0",
+    "next": "^15.5.7",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.2.2",
+    "@types/node": "^20.19.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "concurrently": "^9.2.1",
+    "electron": "^33.4.11",
+    "electron-builder": "^26.0.12",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^5.9.2",
+    "wait-on": "^8.0.5"
+  },
+  "build": {
+    "appId": "app.minervaedu.tanqibot2",
+    "productName": "tanqiBot2",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-autoip/BumiServer",
+        "to": "BumiServer",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "tanqiBot2 旧固件",
+      "artifactName": "tanqiBot2-Setup-${version}.exe"
+    }
+  }
+}

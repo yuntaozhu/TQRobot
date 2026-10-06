@@ -1,0 +1,238 @@
+{"time": "2026-08-05T02:01:15.686187", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:01:16.063561", "event": "POSE", "msg": "face_down accel_z=1.681 mode=1 batt=53%"}
+{"time": "2026-08-05T02:01:26.704538", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:01:27.076606", "event": "POSE", "msg": "face_down accel_z=1.684 mode=1 batt=53%"}
+{"time": "2026-08-05T02:03:07.617701", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:03:07.990833", "event": "POSE", "msg": "face_down accel_z=1.678 mode=1 batt=52%"}
+{"time": "2026-08-05T02:04:15.516867", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=52% accel_z=1.679"}
+{"time": "2026-08-05T02:05:25.292550", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=52% accel_z=1.683"}
+{"time": "2026-08-05T02:06:35.051263", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=51% accel_z=1.681"}
+{"time": "2026-08-05T02:07:44.845760", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=51% accel_z=1.667"}
+{"time": "2026-08-05T02:08:54.583227", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=30 batt=50% accel_z=1.675"}
+{"time": "2026-08-05T02:10:04.327821", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=50% accel_z=1.674"}
+{"time": "2026-08-05T02:11:14.163308", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=49% accel_z=1.67"}
+{"time": "2026-08-05T02:11:29.580389", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:11:29.950430", "event": "POSE", "msg": "face_down accel_z=1.684 mode=1 batt=49%"}
+{"time": "2026-08-05T02:12:23.931560", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=49% accel_z=1.676"}
+{"time": "2026-08-05T02:12:37.300591", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=49% accel_z=1.68"}
+{"time": "2026-08-05T02:13:33.782477", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=48% accel_z=1.675"}
+{"time": "2026-08-05T02:13:46.995991", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=48% accel_z=1.675"}
+{"time": "2026-08-05T02:14:43.586941", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=48% accel_z=1.667"}
+{"time": "2026-08-05T02:14:56.763463", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=48% accel_z=1.663"}
+{"time": "2026-08-05T02:15:53.334224", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=47% accel_z=1.67"}
+{"time": "2026-08-05T02:16:06.417057", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=47% accel_z=1.671"}
+{"time": "2026-08-05T02:17:03.169479", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=47% accel_z=1.682"}
+{"time": "2026-08-05T02:17:04.623732", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:17:04.991709", "event": "POSE", "msg": "face_down accel_z=1.675 mode=1 batt=47%"}
+{"time": "2026-08-05T02:17:16.028405", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=47% accel_z=1.674"}
+{"time": "2026-08-05T02:18:12.335968", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=46% accel_z=1.671"}
+{"time": "2026-08-05T02:18:12.984501", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=46% accel_z=1.679"}
+{"time": "2026-08-05T02:18:25.683206", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=46% accel_z=1.68"}
+{"time": "2026-08-05T02:19:22.074362", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=46% accel_z=1.677"}
+{"time": "2026-08-05T02:19:22.726314", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=46% accel_z=1.676"}
+{"time": "2026-08-05T02:19:35.401750", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=46% accel_z=1.676"}
+{"time": "2026-08-05T02:20:31.863834", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=45% accel_z=1.68"}
+{"time": "2026-08-05T02:20:32.517572", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=45% accel_z=1.67"}
+{"time": "2026-08-05T02:20:45.105312", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=45% accel_z=1.682"}
+{"time": "2026-08-05T02:21:41.581035", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=45% accel_z=1.677"}
+{"time": "2026-08-05T02:21:41.771076", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:21:42.138738", "event": "POSE", "msg": "face_down accel_z=1.683 mode=1 batt=45%"}
+{"time": "2026-08-05T02:21:42.329908", "event": "HEARTBEAT", "msg": "cycle=480 face_down mode=1 batt=45% accel_z=1.687"}
+{"time": "2026-08-05T02:21:54.901056", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=45% accel_z=1.675"}
+{"time": "2026-08-05T02:22:49.656597", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=45% accel_z=1.684"}
+{"time": "2026-08-05T02:22:51.374123", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=45% accel_z=1.685"}
+{"time": "2026-08-05T02:22:52.149514", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=45% accel_z=1.683"}
+{"time": "2026-08-05T02:23:04.684793", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=44% accel_z=1.685"}
+{"time": "2026-08-05T02:23:59.497077", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=44% accel_z=1.678"}
+{"time": "2026-08-05T02:24:01.157130", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=44% accel_z=1.68"}
+{"time": "2026-08-05T02:24:01.979428", "event": "HEARTBEAT", "msg": "cycle=540 face_down mode=1 batt=44% accel_z=1.67"}
+{"time": "2026-08-05T02:24:14.444127", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=44% accel_z=1.681"}
+{"time": "2026-08-05T02:25:09.319558", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=44% accel_z=1.684"}
+{"time": "2026-08-05T02:25:10.912891", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=44% accel_z=1.681"}
+{"time": "2026-08-05T02:25:11.803264", "event": "HEARTBEAT", "msg": "cycle=570 face_down mode=1 batt=44% accel_z=1.677"}
+{"time": "2026-08-05T02:25:24.240365", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=43% accel_z=1.671"}
+{"time": "2026-08-05T02:26:19.155192", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=43% accel_z=1.678"}
+{"time": "2026-08-05T02:26:20.688490", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=43% accel_z=1.679"}
+{"time": "2026-08-05T02:26:21.543348", "event": "HEARTBEAT", "msg": "cycle=600 face_down mode=1 batt=43% accel_z=1.678"}
+{"time": "2026-08-05T02:26:25.646811", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:26:26.015178", "event": "POSE", "msg": "face_down accel_z=1.67 mode=1 batt=43%"}
+{"time": "2026-08-05T02:26:33.927776", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=43% accel_z=1.682"}
+{"time": "2026-08-05T02:27:28.995143", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=43% accel_z=1.682"}
+{"time": "2026-08-05T02:27:30.519164", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=43% accel_z=1.672"}
+{"time": "2026-08-05T02:27:31.403902", "event": "HEARTBEAT", "msg": "cycle=630 face_down mode=1 batt=43% accel_z=1.677"}
+{"time": "2026-08-05T02:27:33.497825", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=43% accel_z=1.678"}
+{"time": "2026-08-05T02:27:43.698540", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=43% accel_z=1.682"}
+{"time": "2026-08-05T02:28:38.807989", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=42% accel_z=1.67"}
+{"time": "2026-08-05T02:28:40.296214", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=42% accel_z=1.674"}
+{"time": "2026-08-05T02:28:41.133966", "event": "HEARTBEAT", "msg": "cycle=660 face_down mode=1 batt=42% accel_z=1.685"}
+{"time": "2026-08-05T02:28:43.351133", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=42% accel_z=1.679"}
+{"time": "2026-08-05T02:28:53.477893", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=42% accel_z=1.683"}
+{"time": "2026-08-05T02:29:48.613113", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=42% accel_z=1.687"}
+{"time": "2026-08-05T02:29:50.071958", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=42% accel_z=1.679"}
+{"time": "2026-08-05T02:29:50.940548", "event": "HEARTBEAT", "msg": "cycle=690 face_down mode=1 batt=42% accel_z=1.678"}
+{"time": "2026-08-05T02:29:53.190788", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=42% accel_z=1.678"}
+{"time": "2026-08-05T02:30:03.199027", "event": "HEARTBEAT", "msg": "cycle=480 face_down mode=1 batt=42% accel_z=1.677"}
+{"time": "2026-08-05T02:30:58.420392", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=41% accel_z=1.678"}
+{"time": "2026-08-05T02:30:59.845140", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=41% accel_z=1.672"}
+{"time": "2026-08-05T02:31:00.715454", "event": "HEARTBEAT", "msg": "cycle=720 face_down mode=1 batt=41% accel_z=1.68"}
+{"time": "2026-08-05T02:31:02.993990", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=41% accel_z=1.686"}
+{"time": "2026-08-05T02:31:09.260186", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:31:09.630584", "event": "POSE", "msg": "face_down accel_z=1.681 mode=1 batt=41%"}
+{"time": "2026-08-05T02:31:12.954545", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=41% accel_z=1.677"}
+{"time": "2026-08-05T02:32:08.278624", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=41% accel_z=1.682"}
+{"time": "2026-08-05T02:32:09.699070", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=41% accel_z=1.685"}
+{"time": "2026-08-05T02:32:10.591084", "event": "HEARTBEAT", "msg": "cycle=750 face_down mode=1 batt=41% accel_z=1.686"}
+{"time": "2026-08-05T02:32:12.861455", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=41% accel_z=1.684"}
+{"time": "2026-08-05T02:32:17.135097", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=41% accel_z=1.684"}
+{"time": "2026-08-05T02:32:22.728326", "event": "HEARTBEAT", "msg": "cycle=540 face_down mode=1 batt=41% accel_z=1.682"}
+{"time": "2026-08-05T02:33:18.168860", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=40% accel_z=1.676"}
+{"time": "2026-08-05T02:33:19.496886", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=40% accel_z=1.681"}
+{"time": "2026-08-05T02:33:20.457751", "event": "HEARTBEAT", "msg": "cycle=780 face_down mode=1 batt=40% accel_z=1.684"}
+{"time": "2026-08-05T02:33:22.688758", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=40% accel_z=1.681"}
+{"time": "2026-08-05T02:33:26.939279", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=40% accel_z=1.679"}
+{"time": "2026-08-05T02:33:32.491568", "event": "HEARTBEAT", "msg": "cycle=570 face_down mode=1 batt=40% accel_z=1.672"}
+{"time": "2026-08-05T02:34:28.024109", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=40% accel_z=1.688"}
+{"time": "2026-08-05T02:34:29.291169", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=40% accel_z=1.683"}
+{"time": "2026-08-05T02:34:30.255501", "event": "HEARTBEAT", "msg": "cycle=810 face_down mode=1 batt=40% accel_z=1.681"}
+{"time": "2026-08-05T02:34:32.443360", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=40% accel_z=1.687"}
+{"time": "2026-08-05T02:34:36.774195", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=40% accel_z=1.69"}
+{"time": "2026-08-05T02:34:42.324888", "event": "HEARTBEAT", "msg": "cycle=600 face_down mode=1 batt=40% accel_z=1.672"}
+{"time": "2026-08-05T02:35:37.870703", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=39% accel_z=1.678"}
+{"time": "2026-08-05T02:35:39.126816", "event": "HEARTBEAT", "msg": "cycle=480 face_down mode=1 batt=39% accel_z=1.68"}
+{"time": "2026-08-05T02:35:40.072338", "event": "HEARTBEAT", "msg": "cycle=840 face_down mode=1 batt=39% accel_z=1.687"}
+{"time": "2026-08-05T02:35:42.302896", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=39% accel_z=1.681"}
+{"time": "2026-08-05T02:35:46.613616", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=39% accel_z=1.676"}
+{"time": "2026-08-05T02:35:52.176728", "event": "HEARTBEAT", "msg": "cycle=630 face_down mode=1 batt=39% accel_z=1.684"}
+{"time": "2026-08-05T02:35:54.296376", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:35:54.666122", "event": "POSE", "msg": "face_down accel_z=1.68 mode=1 batt=39%"}
+{"time": "2026-08-05T02:36:47.706534", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=39% accel_z=1.682"}
+{"time": "2026-08-05T02:36:48.965650", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=39% accel_z=1.68"}
+{"time": "2026-08-05T02:36:49.912571", "event": "HEARTBEAT", "msg": "cycle=870 face_down mode=1 batt=39% accel_z=1.677"}
+{"time": "2026-08-05T02:36:52.150131", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=39% accel_z=1.694"}
+{"time": "2026-08-05T02:36:56.396620", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=39% accel_z=1.671"}
+{"time": "2026-08-05T02:37:02.003123", "event": "HEARTBEAT", "msg": "cycle=660 face_down mode=1 batt=39% accel_z=1.681"}
+{"time": "2026-08-05T02:37:02.141887", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=39% accel_z=1.672"}
+{"time": "2026-08-05T02:37:57.553591", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=38% accel_z=1.681"}
+{"time": "2026-08-05T02:37:58.761673", "event": "HEARTBEAT", "msg": "cycle=540 face_down mode=1 batt=38% accel_z=1.675"}
+{"time": "2026-08-05T02:37:59.770175", "event": "HEARTBEAT", "msg": "cycle=900 face_down mode=1 batt=38% accel_z=1.683"}
+{"time": "2026-08-05T02:38:01.994605", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=38% accel_z=1.678"}
+{"time": "2026-08-05T02:38:06.211407", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=38% accel_z=1.678"}
+{"time": "2026-08-05T02:38:11.841120", "event": "HEARTBEAT", "msg": "cycle=690 face_down mode=1 batt=38% accel_z=1.676"}
+{"time": "2026-08-05T02:38:11.949914", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=38% accel_z=1.684"}
+{"time": "2026-08-05T02:39:07.353669", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=38% accel_z=1.687"}
+{"time": "2026-08-05T02:39:08.594581", "event": "HEARTBEAT", "msg": "cycle=570 face_down mode=1 batt=38% accel_z=1.68"}
+{"time": "2026-08-05T02:39:09.584979", "event": "HEARTBEAT", "msg": "cycle=930 face_down mode=1 batt=38% accel_z=1.684"}
+{"time": "2026-08-05T02:39:11.793625", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=38% accel_z=1.687"}
+{"time": "2026-08-05T02:39:16.043898", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=38% accel_z=1.68"}
+{"time": "2026-08-05T02:39:21.638603", "event": "HEARTBEAT", "msg": "cycle=720 face_down mode=1 batt=38% accel_z=1.685"}
+{"time": "2026-08-05T02:39:21.793458", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=38% accel_z=1.68"}
+{"time": "2026-08-05T02:40:17.137245", "event": "HEARTBEAT", "msg": "cycle=480 face_down mode=1 batt=37% accel_z=1.688"}
+{"time": "2026-08-05T02:40:18.412517", "event": "HEARTBEAT", "msg": "cycle=600 face_down mode=1 batt=37% accel_z=1.684"}
+{"time": "2026-08-05T02:40:19.405511", "event": "HEARTBEAT", "msg": "cycle=960 face_down mode=1 batt=37% accel_z=1.682"}
+{"time": "2026-08-05T02:40:21.591849", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=37% accel_z=1.682"}
+{"time": "2026-08-05T02:40:25.822112", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=37% accel_z=1.676"}
+{"time": "2026-08-05T02:40:31.433998", "event": "HEARTBEAT", "msg": "cycle=750 face_down mode=1 batt=37% accel_z=1.688"}
+{"time": "2026-08-05T02:40:31.573746", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=37% accel_z=1.692"}
+{"time": "2026-08-05T02:40:40.278415", "event": "AUTOPILOT_START", "msg": "Bumi autopilot started"}
+{"time": "2026-08-05T02:40:40.649652", "event": "POSE", "msg": "face_down accel_z=1.681 mode=1 batt=37%"}
+{"time": "2026-08-05T02:41:26.967343", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=37% accel_z=1.677"}
+{"time": "2026-08-05T02:41:28.166348", "event": "HEARTBEAT", "msg": "cycle=630 face_down mode=1 batt=37% accel_z=1.676"}
+{"time": "2026-08-05T02:41:29.131168", "event": "HEARTBEAT", "msg": "cycle=990 face_down mode=1 batt=37% accel_z=1.666"}
+{"time": "2026-08-05T02:41:31.378434", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=37% accel_z=1.674"}
+{"time": "2026-08-05T02:41:35.642889", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=37% accel_z=1.685"}
+{"time": "2026-08-05T02:41:41.235932", "event": "HEARTBEAT", "msg": "cycle=780 face_down mode=1 batt=37% accel_z=1.683"}
+{"time": "2026-08-05T02:41:41.375558", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=37% accel_z=1.684"}
+{"time": "2026-08-05T02:41:48.017190", "event": "HEARTBEAT", "msg": "cycle=30 face_down mode=1 batt=37% accel_z=1.688"}
+{"time": "2026-08-05T02:42:36.747213", "event": "HEARTBEAT", "msg": "cycle=540 face_down mode=1 batt=36% accel_z=1.687"}
+{"time": "2026-08-05T02:42:38.018364", "event": "HEARTBEAT", "msg": "cycle=660 face_down mode=1 batt=36% accel_z=1.684"}
+{"time": "2026-08-05T02:42:38.837957", "event": "HEARTBEAT", "msg": "cycle=1020 face_down mode=1 batt=36% accel_z=1.675"}
+{"time": "2026-08-05T02:42:41.182315", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=36% accel_z=1.674"}
+{"time": "2026-08-05T02:42:45.460465", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=36% accel_z=1.687"}
+{"time": "2026-08-05T02:42:51.085977", "event": "HEARTBEAT", "msg": "cycle=810 face_down mode=1 batt=36% accel_z=1.681"}
+{"time": "2026-08-05T02:42:51.225948", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=36% accel_z=1.684"}
+{"time": "2026-08-05T02:42:57.703780", "event": "HEARTBEAT", "msg": "cycle=60 face_down mode=1 batt=36% accel_z=1.682"}
+{"time": "2026-08-05T02:43:46.585445", "event": "HEARTBEAT", "msg": "cycle=570 face_down mode=1 batt=36% accel_z=1.679"}
+{"time": "2026-08-05T02:43:47.841300", "event": "HEARTBEAT", "msg": "cycle=690 face_down mode=1 batt=36% accel_z=1.681"}
+{"time": "2026-08-05T02:43:48.633413", "event": "HEARTBEAT", "msg": "cycle=1050 face_down mode=1 batt=36% accel_z=1.679"}
+{"time": "2026-08-05T02:43:51.008211", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=36% accel_z=1.678"}
+{"time": "2026-08-05T02:43:55.265577", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=36% accel_z=1.686"}
+{"time": "2026-08-05T02:44:00.909898", "event": "HEARTBEAT", "msg": "cycle=840 face_down mode=1 batt=36% accel_z=1.687"}
+{"time": "2026-08-05T02:44:01.066753", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=36% accel_z=1.683"}
+{"time": "2026-08-05T02:44:07.469577", "event": "HEARTBEAT", "msg": "cycle=90 face_down mode=1 batt=36% accel_z=1.683"}
+{"time": "2026-08-05T02:44:56.457660", "event": "HEARTBEAT", "msg": "cycle=600 face_down mode=1 batt=35% accel_z=1.688"}
+{"time": "2026-08-05T02:44:57.727292", "event": "HEARTBEAT", "msg": "cycle=720 face_down mode=1 batt=35% accel_z=1.677"}
+{"time": "2026-08-05T02:44:58.431715", "event": "HEARTBEAT", "msg": "cycle=1080 face_down mode=1 batt=35% accel_z=1.676"}
+{"time": "2026-08-05T02:45:00.860211", "event": "HEARTBEAT", "msg": "cycle=480 face_down mode=1 batt=35% accel_z=1.687"}
+{"time": "2026-08-05T02:45:05.145365", "event": "HEARTBEAT", "msg": "cycle=360 face_down mode=1 batt=35% accel_z=1.681"}
+{"time": "2026-08-05T02:45:10.768506", "event": "HEARTBEAT", "msg": "cycle=870 face_down mode=1 batt=35% accel_z=1.681"}
+{"time": "2026-08-05T02:45:10.971819", "event": "HEARTBEAT", "msg": "cycle=240 face_down mode=1 batt=35% accel_z=1.69"}
+{"time": "2026-08-05T02:45:17.307486", "event": "HEARTBEAT", "msg": "cycle=120 face_down mode=1 batt=35% accel_z=1.681"}
+{"time": "2026-08-05T02:46:06.283184", "event": "HEARTBEAT", "msg": "cycle=630 face_down mode=1 batt=35% accel_z=1.677"}
+{"time": "2026-08-05T02:46:07.648654", "event": "HEARTBEAT", "msg": "cycle=750 face_down mode=1 batt=35% accel_z=1.677"}
+{"time": "2026-08-05T02:46:08.285977", "event": "HEARTBEAT", "msg": "cycle=1110 face_down mode=1 batt=35% accel_z=1.674"}
+{"time": "2026-08-05T02:46:10.720582", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=35% accel_z=1.686"}
+{"time": "2026-08-05T02:46:14.986091", "event": "HEARTBEAT", "msg": "cycle=390 face_down mode=1 batt=35% accel_z=1.685"}
+{"time": "2026-08-05T02:46:20.660059", "event": "HEARTBEAT", "msg": "cycle=900 face_down mode=1 batt=35% accel_z=1.679"}
+{"time": "2026-08-05T02:46:20.849073", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=35% accel_z=1.684"}
+{"time": "2026-08-05T02:46:27.098164", "event": "HEARTBEAT", "msg": "cycle=150 face_down mode=1 batt=35% accel_z=1.688"}
+{"time": "2026-08-05T02:47:16.414317", "event": "HEARTBEAT", "msg": "cycle=660 face_down mode=1 batt=34% accel_z=1.676"}
+{"time": "2026-08-05T02:47:17.843654", "event": "HEARTBEAT", "msg": "cycle=780 face_down mode=1 batt=34% accel_z=1.681"}
+{"time": "2026-08-05T02:47:18.409994", "event": "HEARTBEAT", "msg": "cycle=1140 face_down mode=1 batt=34% accel_z=1.681"}
+{"time": "2026-08-05T02:47:20.925118", "event": "HEARTBEAT", "msg": "cycle=540 face_down mode=1 batt=34% accel_z=1.684"}
+{"time": "2026-08-05T02:47:25.450981", "event": "HEARTBEAT", "msg": "cycle=420 face_down mode=1 batt=34% accel_z=1.685"}
+{"time": "2026-08-05T02:47:30.688684", "event": "HEARTBEAT", "msg": "cycle=930 face_down mode=1 batt=34% accel_z=1.678"}
+{"time": "2026-08-05T02:47:30.825989", "event": "HEARTBEAT", "msg": "cycle=300 face_down mode=1 batt=34% accel_z=1.686"}
+{"time": "2026-08-05T02:47:37.374613", "event": "HEARTBEAT", "msg": "cycle=180 face_down mode=1 batt=34% accel_z=1.677"}
+{"time": "2026-08-05T02:48:26.652824", "event": "HEARTBEAT", "msg": "cycle=690 face_down mode=1 batt=34% accel_z=1.678"}
+{"time": "2026-08-05T02:48:28.096464", "event": "HEARTBEAT", "msg": "cycle=810 face_down mode=1 batt=34% accel_z=1.686"}
+{"time": "2026-08-05T02:48:28.655745", "event": "HEARTBEAT", "msg": "cycle=1170 face_down mode=1 batt=34% accel_z=1.687"}
+{"time": "2026-08-05T02:48:31.276827", "event": "HEARTBEAT", "msg": "cycle=570 face_down mode=1 batt=34% accel_z=1.674"}
+{"time": "2026-08-05T02:48:35.665731", "event": "HEARTBEAT", "msg": "cycle=450 face_down mode=1 batt=34% accel_z=1.676"}
+{"time": "2026-08-05T02:48:40.809616", "event": "HEARTBEAT", "msg": "cycle=960 face_down mode=1 batt=34% accel_z=1.687"}
+{"time": "2026-08-05T02:48:41.057276", "event": "HEARTBEAT", "msg": "cycle=330 face_down mode=1 batt=34% accel_z=1.682"}
+{"time": "2026-08-05T02:48:47.423086", "event": "HEARTBEAT", "msg": "cycle=210 face_down mode=1 batt=34% accel_z=1.68"}
+{"time": "2026-08-05T02:49:36.634999", "event": "HEARTBEAT", "msg": "cycle=720 face_down mode=1 batt=33% accel_z=1.672"}
+{"time": "2026-08-05T02:49:38.014666", "event": "HEARTBEAT", "msg": "cycle=840 face_down mode=1 batt=33% accel_z=1.679"}
+{"time": "2026-08-05T02:49:38.505670", "event": "HEARTBEAT", "msg": "cycle=1200 face_down mode=1 batt=33% accel_z=1.67"}
+{"time": "2026-08-05T02:49:41.291204", "event": "HEARTBEAT", "msg": "cycle=600 face_down mode=1 batt=33% accel_z=1.672"}
+{"time": "2026-08-05T02:49:43.167347", "event": "POSE", "msg": "face_down accel_z=0.725 mode=1 batt=33%"}
+{"time": "2026-08-05T02:49:43.180686", "event": "POSE", "msg": "face_down accel_z=0.725 mode=1 batt=33%"}
+{"time": "2026-08-05T02:49:43.227279", "event": "POSE", "msg": "face_down accel_z=0.725 mode=1 batt=33%"}
+{"time": "2026-08-05T02:49:59.652263", "event": "POSE", "msg": "face_down accel_z=1.676 mode=1 batt=33%"}
+{"time": "2026-08-05T02:49:59.674165", "event": "POSE", "msg": "face_down accel_z=1.679 mode=1 batt=33%"}
+{"time": "2026-08-05T02:49:59.724703", "event": "POSE", "msg": "face_down accel_z=1.68 mode=1 batt=33%"}
+{"time": "2026-08-05T02:50:46.654259", "event": "HEARTBEAT", "msg": "cycle=750 face_down mode=1 batt=33% accel_z=1.679"}
+{"time": "2026-08-05T02:50:47.828575", "event": "HEARTBEAT", "msg": "cycle=870 face_down mode=1 batt=33% accel_z=1.678"}
+{"time": "2026-08-05T02:50:48.654284", "event": "HEARTBEAT", "msg": "cycle=1230 face_down mode=1 batt=33% accel_z=1.676"}
+{"time": "2026-08-05T02:50:51.256022", "event": "HEARTBEAT", "msg": "cycle=630 face_down mode=1 batt=33% accel_z=1.674"}
+{"time": "2026-08-05T02:50:55.625551", "event": "HEARTBEAT", "msg": "cycle=510 face_down mode=1 batt=33% accel_z=1.665"}
+{"time": "2026-08-05T02:51:00.661865", "event": "HEARTBEAT", "msg": "cycle=1020 face_down mode=1 batt=33% accel_z=1.678"}
+{"time": "2026-08-05T02:51:07.099251", "event": "HEARTBEAT", "msg": "cycle=270 face_down mode=1 batt=33% accel_z=1.677"}
+{"time": "2026-08-08T19:01:13.369086", "event": "POSE", "msg": "face_down accel_z=4.391 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:13.431337", "event": "POSE", "msg": "face_down accel_z=4.385 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:13.433335", "event": "HEARTBEAT", "msg": "cycle=137490 face_down mode=30 batt=33% accel_z=4.385"}
+{"time": "2026-08-08T19:01:13.707174", "event": "POSE", "msg": "face_down accel_z=4.385 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:13.813534", "event": "POSE", "msg": "face_down accel_z=4.39 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:13.813534", "event": "POSE", "msg": "face_down accel_z=4.39 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:13.963790", "event": "POSE", "msg": "face_down accel_z=4.391 mode=30 batt=33%"}
+{"time": "2026-08-08T19:01:14.503743", "event": "POSE", "msg": "face_down accel_z=4.528 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:14.594083", "event": "POSE", "msg": "face_down accel_z=3.859 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:15.692913", "event": "POSE", "msg": "face_down accel_z=1.915 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:15.707044", "event": "POSE", "msg": "face_down accel_z=1.775 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:15.767331", "event": "POSE", "msg": "face_down accel_z=1.705 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.045163", "event": "POSE", "msg": "face_down accel_z=1.817 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.149374", "event": "POSE", "msg": "face_down accel_z=1.615 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.149374", "event": "POSE", "msg": "face_down accel_z=1.615 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.150376", "event": "POSE", "msg": "face_down accel_z=1.615 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.301821", "event": "POSE", "msg": "face_down accel_z=1.583 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.829038", "event": "POSE", "msg": "face_down accel_z=1.645 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:16.920635", "event": "POSE", "msg": "face_down accel_z=1.635 mode=0 batt=33%"}
+{"time": "2026-08-08T19:01:25.032379", "event": "HEARTBEAT", "msg": "cycle=136920 face_down mode=0 batt=33% accel_z=1.634"}
+{"time": "2026-08-08T19:01:42.461500", "event": "HEARTBEAT", "msg": "cycle=137220 face_down mode=0 batt=33% accel_z=1.634"}
+{"time": "2026-08-08T19:01:51.012636", "event": "HEARTBEAT", "msg": "cycle=137730 face_down mode=0 batt=33% accel_z=1.629"}
+{"time": "2026-08-08T19:01:52.955826", "event": "HEARTBEAT", "msg": "cycle=137100 face_down mode=0 batt=33% accel_z=1.628"}
+{"time": "2026-08-08T19:02:00.395330", "event": "HEARTBEAT", "msg": "cycle=136980 face_down mode=0 batt=33% accel_z=1.64"}
+{"time": "2026-08-08T19:02:00.411919", "event": "HEARTBEAT", "msg": "cycle=136860 face_down mode=0 batt=33% accel_z=1.616"}
+{"time": "2026-08-08T19:02:02.172813", "event": "POSE", "msg": "face_down accel_z=1.566 mode=0 batt=33%"}
+{"time": "2026-08-08T19:02:08.136838", "event": "HEARTBEAT", "msg": "cycle=137370 face_down mode=1 batt=32% accel_z=1.731"}
+{"time": "2026-08-08T19:02:11.947668", "event": "POSE", "msg": "face_down accel_z=1.017 mode=27 batt=32%"}

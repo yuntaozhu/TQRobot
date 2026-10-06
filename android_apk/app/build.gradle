@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.bumi.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.bumi.app"
+        minSdk 24
+        targetSdk 35
+        versionCode 2
+        versionName "2.1"
+        ndk { abiFilters "arm64-v8a" }
+        python {
+            buildPython "/usr/bin/python3"
+            pip {
+                install "flask"
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.8.0'
+}

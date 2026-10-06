@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --tb-bg: #061018;
+  --tb-card: rgba(8, 32, 42, 0.82);
+  --tb-line: rgba(0, 229, 255, 0.22);
+  --tb-cyan: #00e5ff;
+  --tb-text: #e8fbff;
+  --tb-muted: #8eb4bd;
+  --tb-danger: #ff3d6e;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-image:
+    radial-gradient(1200px 600px at 12% -10%, rgba(0, 229, 255, 0.14), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(20, 90, 110, 0.25), transparent 50%),
+    linear-gradient(rgba(0, 229, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 229, 255, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px;
+}
+
+button,
+select,
+input {
+  font: inherit;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="password"] {
+  color: var(--tb-text);
+  background: #071820;
+  border: 1px solid var(--tb-line);
+}
+
+option {
+  background: #0b1c24;
+  color: var(--tb-text);
+}

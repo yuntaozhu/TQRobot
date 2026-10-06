@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>探奇课件 · 小布米配合上课</title>
+<style>
+:root{--bg:#0a0a14;--card:#141428;--bd:#252540;--tx:#ccc;--dim:#777;--blue:#4fc3f7;--green:#4caf50;--red:#f44336;--orange:#ff9800}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+.wrap{display:flex;flex-direction:column;height:100%}
+.top{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--bd)}
+.dot{width:12px;height:12px;border-radius:50%;background:#555;flex-shrink:0}
+.dot.on{background:var(--green);box-shadow:0 0 8px #4caf50}
+.dot.warn{background:var(--orange)}
+.title{font-weight:700;color:var(--blue);font-size:15px}
+.sub{font-size:12px;color:var(--dim);flex:1}
+.hint{font-size:11px;color:var(--dim)}
+a{color:var(--blue)}
+.main{flex:1;display:flex;min-height:0}
+iframe{flex:1;border:0;background:#fff}
+.dock{width:280px;background:var(--card);border-left:1px solid var(--bd);display:flex;flex-direction:column;padding:10px;gap:8px;overflow:auto}
+.sec{font-size:10px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;margin-top:6px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{background:#1a1a2e;border:1px solid var(--bd);color:var(--tx);border-radius:10px;padding:10px 6px;cursor:pointer;font-size:13px}
+button:hover{filter:brightness(1.2)}
+button:active{transform:scale(.96)}
+button.sys{border-color:#555}
+button.ok{border-color:#4caf5060;background:#102010}
+button.danger{border-color:#e6510080;background:#1a1210}
+.log{font-size:10px;font-family:Consolas,monospace;color:#888;max-height:140px;overflow:auto;background:#0a0a14;border-radius:8px;padding:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="dot" id="dot"></div>
+    <div class="title">小布米上课台</div>
+    <div class="sub" id="sub">等待 DDS…</div>
+    <div class="hint">左侧是探奇课件（从首页点「AI课件工具」）。右侧按钮会发到本机 bumi_server。</div>
+  </div>
+  <div class="main">
+    <iframe id="cw" src="https://tanqi.minervaedu.app/" title="探奇课件"></iframe>
+    <aside class="dock">
+      <div class="sec">系统</div>
+      <div class="btns">
+        <button class="sys" data-a="start">5 使能</button>
+        <button class="ok" data-a="switch">6 准备</button>
+        <button class="sys" data-a="default" style="grid-column:1/-1">17 停止</button>
+      </div>
+      <div class="sec">上课常用</div>
+      <div class="btns">
+        <button data-a="swing">1 挥手</button>
+        <button data-a="shake">2 握手</button>
+        <button data-a="cheer">3 欢呼</button>
+        <button data-a="tear">16 擦泪</button>
+      </div>
+      <div class="sec">运动 ⚠️</div>
+      <div class="btns">
+        <button class="danger" data-a="walk">0 走路</button>
+        <button class="danger" data-a="falltostand">12 起身</button>
+        <button class="danger" data-a="standtofall">13 躺下</button>
+        <button class="danger" data-a="dance">11 舞蹈1</button>
+        <button class="danger" data-a="dance1">14 舞蹈2</button>
+        <button class="danger" data-a="dance2">15 舞蹈3</button>
+      </div>
+      <div class="sec">示教</div>
+      <div class="btns">
+        <button data-a="startteach">7 开始示教</button>
+        <button data-a="saveteach">8 保存示教</button>
+        <button data-a="playteach">10 播放示教</button>
+      </div>
+      <div class="sec">日志</div>
+      <div class="log" id="log"></div>
+    </aside>
+  </div>
+</div>
+<script>
+const DANGER=new Set(['walk','falltostand','standtofall','dance','dance1','dance2','startteach','playteach']);
+function addLog(m){const l=document.getElementById('log');l.innerHTML='<div>'+m+'</div>'+l.innerHTML}
+async function send(action){
+  if(DANGER.has(action)&&!confirm('确认发送危险动作: '+action+' ?')) return;
+  try{
+    const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,ver:0.3,hor:0})});
+    const d=await r.json();
+    addLog((d.ok?'OK ':'FAIL ')+action+' mode='+(d.mode??'?'));
+  }catch(e){addLog('ERR '+e)}
+}
+document.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>send(b.dataset.a));
+async function poll(){
+  try{
+    const s=await (await fetch('/api/state')).json();
+    const dot=document.getElementById('dot');
+    const sub=document.getElementById('sub');
+    if(s.ok&&s.connected){
+      dot.className='dot on';
+      sub.textContent='Mode '+s.mode+' ('+s.mode_name+') · 电量 '+s.battery+'%';
+    }else{
+      dot.className='dot warn';
+      sub.textContent='课件可用，机器人离线 — 检查网线 / 重启 bumi_server';
+    }
+  }catch(e){
+    document.getElementById('dot').className='dot';
+    document.getElementById('sub').textContent='本机服务无响应';
+  }
+}
+setInterval(poll,800);poll();
+</script>
+</body>
+</html>

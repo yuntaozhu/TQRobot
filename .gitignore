@@ -1,0 +1,56 @@
+# Dependencies & virtualenvs
+.venv/
+venv/
+env/
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Build / release artifacts
+dist/
+dist-autoip/
+build/
+release/
+*.egg-info/
+.eggs/
+
+# Framework caches
+.next/
+.cache/
+*.tsbuildinfo
+
+# Logs & runtime
+logs/
+*.log
+dds_trace.log
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Large binaries / archives (do not push)
+*.zip
+*.tar.gz
+*.apk
+*.exe
+*.asar
+*.mp3
+*.exr
+
+# Local / IDE / agent tooling
+.megamemory/
+.agentos/
+.claude/
+.gstack/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Platform tools & local dumps
+platform-tools/
+pkg_index.txt

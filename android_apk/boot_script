@@ -1,0 +1,9 @@
+#!/data/data/com.termux/files/usr/bin/bash
+export HOME=/data/data/com.termux/files/home
+export PATH=$HOME/../usr/bin:$HOME/../usr/bin/applets:$PATH
+export LD_LIBRARY_PATH="$HOME/ci/lib:$LD_LIBRARY_PATH"
+sleep 5
+cd $HOME/bumi_app
+pkill -f phone.py 2>/dev/null
+nohup python3 phone.py > /dev/null 2>&1 &
+echo "[bumi] started"
