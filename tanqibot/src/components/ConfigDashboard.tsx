@@ -31,14 +31,14 @@ export function ConfigDashboard() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <h2 className="text-4xl font-black text-[#1a4d45]">准备上课</h2>
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden">
+      <h2 className="shrink-0 text-3xl font-black text-[#1a4d45]">准备上课</h2>
       {!live && (
-        <p className="mt-2 text-sm font-bold text-[#6d7a74]">先点右上角「未连接」，连上小布米。</p>
+        <p className="mt-1 shrink-0 text-sm font-bold text-[#6d7a74]">先点右上角「未连接」，连上小布米。</p>
       )}
 
-      <div className="mt-6 grid items-center gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-        <img src="/images/bumi.png" alt="小布米" className="mx-auto max-h-[420px] w-full object-contain" />
+      <div className="mt-3 grid min-h-0 flex-1 items-center gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        <img src="/images/bumi.png" alt="小布米" className="mx-auto h-full max-h-full min-h-0 w-full object-contain" />
 
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -116,7 +116,7 @@ function ActionButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="min-h-24 rounded-3xl bg-white text-lg font-black text-[#1a4d45] shadow-sm disabled:opacity-40"
+      className="min-h-16 rounded-3xl bg-white text-lg font-black text-[#1a4d45] shadow-sm disabled:opacity-40"
     >
       {title}
     </button>

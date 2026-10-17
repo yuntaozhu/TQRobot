@@ -88,8 +88,8 @@ function CoursesBody() {
   const selected = lessons.find((l) => l.href === selectedHref && l.ready) || lessons.find((l) => l.ready);
 
   return (
-    <div className="mx-auto max-w-6xl text-[#1a4d45]">
-      <h1 className="text-4xl font-black">选一节课</h1>
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden text-[#1a4d45]">
+      <h1 className="shrink-0 text-3xl font-black">选一节课</h1>
       {!COURSE_REQUIRE_STANDING && !modulesOpen && (
         <p className="mt-3 text-sm font-bold text-[#6d7a74]">当前可预览课件。未连接时，语音和动作会跳过。</p>
       )}
@@ -115,7 +115,7 @@ function CoursesBody() {
         ))}
       </div>
 
-      <div className="mt-4 flex gap-4 overflow-x-auto pb-2">
+      <div className="mt-3 flex min-h-0 flex-1 gap-4 overflow-x-auto overflow-y-hidden pb-2">
         {lessons.length === 0 ? (
           <p className="text-sm text-[#6d7a74]">{current?.open === false ? "这一册即将开放。" : "这一册还没有课。"}</p>
         ) : (
@@ -128,18 +128,18 @@ function CoursesBody() {
                 type="button"
                 disabled={!lesson.ready}
                 onClick={() => setSelectedHref(lesson.href)}
-                className={`w-64 shrink-0 overflow-hidden rounded-[28px] bg-white text-left shadow-sm disabled:opacity-60 ${
+                className={`flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-[28px] bg-white text-left shadow-sm disabled:opacity-60 ${
                   active ? "ring-4 ring-[#1a4d45]" : ""
                 }`}
               >
-                <div className="relative aspect-[16/10] bg-[#f7f8f3]">
+                <div className="relative min-h-0 flex-1 bg-[#f7f8f3]">
                   {cover ? (
                     <img src={cover} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full items-center justify-center text-5xl">🔭</div>
                   )}
                 </div>
-                <div className="p-4">
+                <div className="shrink-0 p-3">
                   <p className="text-xs font-bold text-[#6d7a74]">第{lesson.lesson}课</p>
                   <h3 className="mt-1 text-lg font-black">{lesson.title}</h3>
                 </div>
@@ -149,7 +149,7 @@ function CoursesBody() {
         )}
       </div>
 
-      <div className="mt-6 flex items-center justify-end gap-3">
+      <div className="mt-2 flex shrink-0 items-center justify-end gap-3">
         {selected ? (
           <Link href={selected.href} className="min-h-12 px-3 text-sm font-black leading-[3rem] text-[#6d7a74]">
             预览

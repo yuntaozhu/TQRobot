@@ -32,6 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const live = serverUp && connected;
   const coursePlayer = isCoursePlayerPath(pathname);
   const hideChrome = coursePlayer && courseFullscreen;
+  const lockScreen = !pathname.startsWith("/courses/tank");
 
   useEffect(() => {
     if (!coursePlayer) {
@@ -41,9 +42,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [coursePlayer, setCourseFullscreen]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#f7f8f3] text-[#1a4d45]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f8f3] text-[#1a4d45]">
       {!hideChrome && (
-        <header className="sticky top-0 z-40 flex items-center gap-3 bg-[#f7f8f3]/95 px-4 py-3 backdrop-blur-md">
+        <header className="z-40 flex shrink-0 items-center gap-3 bg-[#f7f8f3] px-4 py-3">
           <img src="/images/bumi.png" alt="" className="h-10 w-10 rounded-full object-cover" />
           <h1 className="min-w-0 flex-1 truncate text-xl font-black">探奇课堂</h1>
           {live ? (
@@ -77,12 +78,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
       )}
 
-      <main className={`min-h-0 flex-1 overflow-y-auto ${coursePlayer ? "px-0 py-0" : "px-4 py-2 pb-28"}`}>
+      <main
+        className={`flex min-h-0 flex-1 flex-col ${
+          lockScreen ? "overflow-hidden" : "overflow-y-auto"
+        } ${coursePlayer ? "px-0 py-0" : "px-4 py-2"}`}
+      >
         {children}
       </main>
 
       {!coursePlayer && (
-        <nav className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#1a4d45]/10 bg-white px-2 py-2 shadow-lg">
+        <nav className="z-40 flex shrink-0 justify-center px-3 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center gap-1 rounded-full border border-[#1a4d45]/10 bg-white px-2 py-2 shadow-lg">
           {TABS.map((tab) => {
             const active = tab.match(pathname);
             const Icon = tab.icon;
@@ -99,6 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          </div>
         </nav>
       )}
 

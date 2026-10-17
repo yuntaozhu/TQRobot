@@ -206,7 +206,7 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
   ];
 
   return (
-    <div className="grid gap-6 text-[#1a4d45] lg:grid-cols-[220px_1fr]">
+    <div className="grid h-full min-h-0 gap-4 overflow-hidden text-[#1a4d45] lg:grid-cols-[220px_1fr]">
       <div>
         <div className="flex flex-col gap-3">
           {modes.map((item) => (
@@ -236,8 +236,8 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
         </label>
       </div>
 
-      <div className="relative min-h-[420px]">
-        <img src="/images/bumi.png" alt="小布米" className="mx-auto max-h-[460px] object-contain" />
+      <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <img src="/images/bumi.png" alt="小布米" className="mx-auto h-full max-h-full min-h-0 object-contain" />
         <div className="absolute top-6 right-0 max-w-xs rounded-3xl bg-white px-4 py-3 text-base font-bold shadow-sm">
           {script}
         </div>

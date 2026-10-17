@@ -228,11 +228,11 @@ export function DreamPrinter() {
   }
 
   return (
-    <div className="grid items-start gap-6 text-[#1a4d45] lg:grid-cols-[1.2fr_0.8fr]">
+    <div className="grid h-full min-h-0 items-stretch gap-4 text-[#1a4d45] lg:grid-cols-[1.2fr_0.8fr]">
       <a ref={downloadRef} className="hidden" />
-      <div className="flex min-h-[420px] items-center justify-center rounded-[32px] bg-white p-4">
+      <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-[32px] bg-white p-4">
         {latest?.url ? (
-          <img src={latest.url} alt={latest.title} className="max-h-[520px] w-full object-contain" />
+          <img src={latest.url} alt={latest.title} className="max-h-full w-full object-contain" />
         ) : (
           <p className="px-6 text-center text-lg font-bold text-[#6d7a74]">
             {busy === "draw" ? "正在画画…" : "说出想画的东西，这里会出现线稿。"}
