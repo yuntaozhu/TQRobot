@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 与 scripts/bumi_server.py 生成格式对齐 -->
+<CycloneDDS>
+  <Domain id="any">
+    <General>
+      <NetworkInterfaceAddress>192.168.55.101</NetworkInterfaceAddress>
+      <Transport>udp</Transport>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <Peers>
+        <Peer address="192.168.55.102"/>
+      </Peers>
+    </Discovery>
+    <Compatibility>
+      <StandardsConformance>lax</StandardsConformance>
+    </Compatibility>
+    <Tracing>
+      <Verbosity>fine</Verbosity>
+      <OutputFile>/tmp/cyclonedds_bumi_style.log</OutputFile>
+    </Tracing>
+  </Domain>
+</CycloneDDS>

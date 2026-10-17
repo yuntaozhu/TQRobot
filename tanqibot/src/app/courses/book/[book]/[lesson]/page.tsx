@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CourseBackLink } from "@/components/course-back-link";
 import { TqCoursePlayer } from "@/components/TqCoursePlayer";
 import { COURSE_REQUIRE_STANDING } from "@/lib/flags";
 import { ModuleGuard } from "@/components/ModuleGuard";
@@ -11,12 +11,7 @@ export function generateStaticParams() {
 function Player({ book, lesson }: { book: string; lesson: string }) {
   return (
     <div className="relative">
-      <Link
-        href="/courses/"
-        className="absolute top-3 left-3 z-30 rounded-full bg-black/50 px-3 py-1 text-sm font-bold text-white backdrop-blur"
-      >
-        ← 课程
-      </Link>
+      <CourseBackLink />
       {/* 内置路由 /courses/book/1/09：本机开发走 public/tqcourse；Pad 若同名文件夹也可被 play 页覆盖 */}
       <TqCoursePlayer book={book} lesson={lesson} preferDisk={false} />
     </div>

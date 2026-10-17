@@ -23,14 +23,14 @@ export function StandConfirmModal({
   const [ok, setOk] = useState(false);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-lg rounded-[28px] border border-cyan-400/20 bg-[#0b1c24] p-6">
-        <h2 className="text-2xl font-black text-rose-300">起身前安全确认</h2>
-        <p className="mt-2 text-sm text-slate-300">未确认场地时不要起身。未站稳前，舞台剧保持锁定。</p>
-        <ul className="mt-4 space-y-3 text-base text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a4d45]/30 p-4">
+      <div className="w-full max-w-lg rounded-[28px] bg-white p-6 text-[#1a4d45]">
+        <h2 className="text-2xl font-black">起身前安全确认</h2>
+        <p className="mt-2 text-sm text-[#6d7a74]">未确认场地时不要起身。未站稳前，迎宾保持锁定。</p>
+        <ul className="mt-4 space-y-3 text-base">
           {CHECKS.map((c) => (
             <li key={c} className="flex gap-2">
-              <span className="text-cyan-300">●</span>
+              <span>●</span>
               {c}
             </li>
           ))}
@@ -47,7 +47,7 @@ export function StandConfirmModal({
         <div className="mt-6 flex gap-3">
           <button
             type="button"
-            className="min-h-14 flex-1 rounded-2xl border border-cyan-400/20 font-semibold"
+            className="min-h-14 flex-1 rounded-2xl border border-[#1a4d45]/15 font-semibold"
             onClick={() => {
               setOk(false);
               onClose();
@@ -58,7 +58,7 @@ export function StandConfirmModal({
           </button>
           <button
             type="button"
-            className="min-h-14 flex-1 rounded-2xl bg-rose-600 font-black text-white disabled:opacity-40"
+            className="min-h-14 flex-1 rounded-2xl bg-[#1a4d45] font-black text-white disabled:opacity-40"
             disabled={!ok || busy}
             onClick={onConfirm}
           >

@@ -37,7 +37,8 @@
       "duration": 0,
       "image": "resource/搭建.mp4",
       "bumi": {
-        "ver": 0.3
+        "ver": 0.3,
+        "step": "forward"
       }
     },
     {
@@ -79,7 +80,8 @@
       "duration": 20000,
       "image": "resource/作品图.png",
       "bumi": {
-        "ver": 0.3
+        "ver": 0.3,
+        "step": "forward"
       }
     },
     {
@@ -145,7 +147,8 @@
       "duration": 20000,
       "image": "resource/整理零件.png",
       "bumi": {
-        "ver": 0.3
+        "ver": 0.3,
+        "step": "back"
       },
       "audio": "resource/收零件.mp3"
     },

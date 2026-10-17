@@ -15,6 +15,13 @@ PC 运行:  python scripts/bumi_server.py
 import sys, os, json, time, logging, threading, re, traceback, socket, subprocess
 from datetime import datetime
 
+# Chinese Windows consoles default to GBK; emoji in logs must not crash HTTP.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 # ── Project setup (source tree or PyInstaller exe) ─────────────────────────
 def _is_frozen():
     return bool(getattr(sys, "frozen", False))
@@ -55,9 +62,10 @@ except Exception:
         return None
 
 try:
-    from bumi_media import get_player as get_robot_media_player
+    from bumi_media import bind_domain_participant, get_player as get_robot_media_player
 except Exception as _media_import_err:
     get_robot_media_player = None  # type: ignore
+    bind_domain_participant = None  # type: ignore
     _MEDIA_IMPORT_ERR = _media_import_err
 else:
     _MEDIA_IMPORT_ERR = None
@@ -126,12 +134,23 @@ if LOCAL_IP:
     iface = f"<NetworkInterfaceAddress>{LOCAL_IP}</NetworkInterfaceAddress>"
 else:
     iface = ""
+# Motion board is 102. This classroom PC is often 192.168.55.101, so do not peer it.
+# An extra peer is only added when BUMI_MEDIA_PEER is some other host.
+MEDIA_PEER = os.environ.get("BUMI_MEDIA_PEER", "192.168.55.101").strip()
+DDS_PEERS = [ROBOT_IP]
+if MEDIA_PEER and MEDIA_PEER not in DDS_PEERS and MEDIA_PEER != (LOCAL_IP or ""):
+    DDS_PEERS.append(MEDIA_PEER)
+os.environ["BUMI_DDS_PEERS"] = ",".join(DDS_PEERS)
+_peer_xml = "".join(f'<Peer address="{p}"/>' for p in DDS_PEERS)
+# Leave participant index 0 (UDP 7400) for WSL MediaController under mirrored networking.
+# Windows motion BumiServer uses index 1 by default; override with BUMI_DDS_PARTICIPANT_INDEX.
+_part_idx = os.environ.get("BUMI_DDS_PARTICIPANT_INDEX", "1").strip() or "1"
 XML = (
     '<?xml version="1.0" encoding="UTF-8"?>'
     '<CycloneDDS><Domain id="any">'
     f"<General>{iface}<Transport>udp</Transport><AllowMulticast>false</AllowMulticast></General>"
-    "<Discovery><ParticipantIndex>auto</ParticipantIndex>"
-    f'<Peers><Peer address="{ROBOT_IP}"/></Peers></Discovery>'
+    f"<Discovery><ParticipantIndex>{_part_idx}</ParticipantIndex>"
+    f"<Peers>{_peer_xml}</Peers></Discovery>"
     "<Compatibility><StandardsConformance>lax</StandardsConformance></Compatibility>"
     "</Domain></CycloneDDS>"
 )
@@ -228,7 +247,17 @@ class BumiDDS:
                 self._fp.write(line + "\n"); self._fp.flush()
             except Exception:
                 pass
-        print(line, flush=True)
+        try:
+            print(line, flush=True)
+        except UnicodeEncodeError:
+            enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+            safe = line.encode(enc, errors="replace").decode(enc, errors="replace")
+            try:
+                print(safe, flush=True)
+            except Exception:
+                pass
+        except Exception:
+            pass
 
     def _matched(self, tag=""):
         bits = []
@@ -262,7 +291,7 @@ class BumiDDS:
     def _log_network(self):
         self._add_log(f"CYCLONEDDS_URI={os.environ.get('CYCLONEDDS_URI')}")
         self._add_log(f"DDS_XML_PATH={DDS_PATH}")
-        self._add_log(f"DDS bind LOCAL_IP={LOCAL_IP} peer={ROBOT_IP}")
+        self._add_log(f"DDS bind LOCAL_IP={LOCAL_IP} peers={','.join(DDS_PEERS)}")
         ips = []
         try:
             host = socket.gethostname()
@@ -344,9 +373,16 @@ class BumiDDS:
                 f"ControlCmd typename={ControlCmd.__idl_typename__} "
                 f"axes_len={len(ControlCmd().axes)} "
                 f"profile={'legacy-2axis' if cmd_axes_len()==2 else 'sdk-3.1.0-3axis'} "
-                f"BUMI_CMD_AXES={os.environ.get('BUMI_CMD_AXES', '3')}"
+                f"BUMI_CMD_AXES={os.environ.get('BUMI_CMD_AXES', '3')} "
+                f"BUMI_CMD_PACK={os.environ.get('BUMI_CMD_PACK', 'x0z')}"
             )
             self.dp = DomainParticipant()
+            if bind_domain_participant:
+                try:
+                    bind_domain_participant(self.dp)
+                    self._add_log("audio DDS bound to control participant")
+                except Exception as e:
+                    self._add_log(f"audio DDS bind fail: {e}")
             qos = Qos(Policy.Reliability.Reliable(0))
             mt = Topic(self.dp, SETMODE_TOPIC, SetMode, qos=qos)
             self.mw = DataWriter(self.dp, mt)
@@ -608,6 +644,35 @@ def api_log():
     return jsonify([{"t": t, "msg": m} for t, m in bumi.log[-120:]])
 
 
+def _cmd_reader_count() -> int:
+    """How many DDS subscribers are matched on ControlCmd writer. -1 if unknown."""
+    if not bumi or not bumi.cw:
+        return 0
+    try:
+        return int(bumi.cw.get_publication_matched_status().current_count)
+    except Exception:
+        return -1
+
+
+def _dds_cmd_ready():
+    """Reject motion when robot is not matched — avoids HTTP 200 fake success."""
+    if not bumi or not bumi.cw:
+        return False, (jsonify({"ok": False, "error": "DDS not connected", "dds_unmatched": True}), 503)
+    n = _cmd_reader_count()
+    if n == 0:
+        bumi._add_log("REJECT cmd/jog: CmdWriter readers=0 (dds_unmatched)")
+        return False, (
+            jsonify({
+                "ok": False,
+                "error": "机器人链路断开（CmdWriter 无订阅者）",
+                "dds_unmatched": True,
+                "mode": bumi.mode,
+            }),
+            503,
+        )
+    return True, None
+
+
 @app.route("/api/diag")
 def api_diag():
     if not bumi:
@@ -615,6 +680,8 @@ def api_diag():
     return jsonify({
         "ok": True,
         "log_file": LOG_FILE,
+        "capabilities": {"jog": True, "api_jog": True},
+        "cmd_readers": _cmd_reader_count(),
         "state": bumi.get_state(),
         "log": [{"t": t, "msg": m} for t, m in bumi.log[-80:]],
     })
@@ -730,7 +797,7 @@ def api_speak():
         with _speak_lock:
             _stop_speak_locked()
         if bumi:
-            bumi._add_log("🔊 speak stop")
+            bumi._add_log("[speak] stop")
         tq_log("host speak stop")
         return jsonify({"ok": True, "stopped": True})
 
@@ -761,7 +828,7 @@ def api_speak():
             os.unlink(path)
         except Exception:
             pass
-        msg = f"🔊 speak {'OK' if ok else 'FAIL'} via {how} ({len(raw)} bytes)"
+        msg = f"[speak] {'OK' if ok else 'FAIL'} via {how} ({len(raw)} bytes)"
         if bumi:
             bumi._add_log(msg)
         tq_log(msg)
@@ -770,9 +837,47 @@ def api_speak():
     t = threading.Thread(target=_job, daemon=True)
     t.start()
     if bumi:
-        bumi._add_log(f"🔊 speak queued {len(raw)} bytes")
+        bumi._add_log(f"[speak] queued {len(raw)} bytes")
     tq_log(f"host speak queued {len(raw)} bytes")
     return jsonify({"ok": True, "queued": True, "bytes": len(raw)})
+
+
+def _media_proxy_base() -> str:
+    """Ubuntu MediaController proxy. Empty string disables it."""
+    raw = os.environ.get("BUMI_MEDIA_PROXY", "http://127.0.0.1:9551").strip().rstrip("/")
+    if raw.lower() in ("", "0", "off", "false", "no"):
+        return ""
+    return raw
+
+
+def _proxy_json(method: str, path: str, payload=None, timeout: float = 8):
+    """Return (http_status_or_None, body). None status means the proxy is down."""
+    import urllib.error
+    import urllib.request
+
+    base = _media_proxy_base()
+    if not base:
+        return None, {}
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            body = json.loads(raw) if raw else {}
+            return resp.status, body
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            body = json.loads(raw) if raw else {}
+        except Exception:
+            body = {"ok": False, "error": raw or str(e)}
+        return e.code, body
+    except Exception as e:
+        return None, {"ok": False, "error": str(e)}
 
 
 @app.route("/api/robot_speak", methods=["POST", "OPTIONS"])
@@ -780,10 +885,21 @@ def api_robot_speak():
     """Play course MP3 on Bumi robot speakers via MediaController (EDU).
 
     JSON: { \"mp3_base64\": \"...\" } or { \"stop\": true }
+    Windows forwards this to the Ubuntu MediaController proxy when it is up.
     """
     if request.method == "OPTIONS":
         return ("", 204)
     data = request.get_json(silent=True) or {}
+
+    if _media_proxy_base():
+        code, body = _proxy_json("POST", "/api/robot_speak", data, timeout=8 if data.get("stop") else 90)
+        if code is None:
+            tq_log(f"media proxy unreachable, local fallback: {body.get('error')}", "WARN")
+        else:
+            tq_log(
+                f"robot_speak proxy ok={body.get('ok')} backend={body.get('backend')} err={body.get('error')}"
+            )
+            return jsonify(body), code
 
     if get_robot_media_player is None:
         err = f"bumi_media import failed: {_MEDIA_IMPORT_ERR}"
@@ -795,7 +911,10 @@ def api_robot_speak():
     if data.get("stop"):
         player.stop()
         if bumi:
-            bumi._add_log("🔊 robot_speak stop")
+            try:
+                bumi._add_log("[robot_speak] stop")
+            except Exception:
+                pass
         tq_log("robot_speak stop")
         return jsonify({"ok": True, "stopped": True})
 
@@ -812,11 +931,14 @@ def api_robot_speak():
 
     result = player.play_mp3_bytes(raw)
     if bumi:
-        bumi._add_log(
-            f"🔊 robot_speak {'queued' if result.get('ok') else 'FAIL'} "
-            f"bytes={result.get('bytes', len(raw))} backend={result.get('backend')} "
-            f"err={result.get('error')}"
-        )
+        try:
+            bumi._add_log(
+                f"[robot_speak] {'queued' if result.get('ok') else 'FAIL'} "
+                f"bytes={result.get('bytes', len(raw))} backend={result.get('backend')} "
+                f"err={result.get('error')}"
+            )
+        except Exception:
+            pass
     tq_log(
         f"robot_speak api ok={result.get('ok')} bytes={len(raw)} "
         f"backend={result.get('backend')} err={result.get('error')}"
@@ -827,6 +949,13 @@ def api_robot_speak():
 
 @app.route("/api/robot_speak/status", methods=["GET"])
 def api_robot_speak_status():
+    if _media_proxy_base():
+        code, body = _proxy_json("GET", "/api/robot_speak/status", timeout=3)
+        if code is not None:
+            if isinstance(body, dict):
+                body.setdefault("log_path", tq_log_path())
+                body.setdefault("log_dir", tq_log_dir())
+            return jsonify(body), code
     if get_robot_media_player is None:
         return jsonify({
             "ok": False,
@@ -842,10 +971,70 @@ def api_robot_speak_status():
     return jsonify(st)
 
 
+_jog_lock = threading.Lock()
+_jog_stop = threading.Event()
+_jog_thread = None
+
+
+def _jog_halt():
+    """Stop the walk repeater. Does not send DEFAULT."""
+    global _jog_thread
+    _jog_stop.set()
+    with _jog_lock:
+        t = _jog_thread
+        _jog_thread = None
+    if t and t.is_alive() and t is not threading.current_thread():
+        t.join(timeout=0.4)
+    _jog_stop.clear()
+
+
+def _jog_start(ver: float, hor: float):
+    """Repeat WALK on the DDS thread so a pad hold is not one HTTP per tick."""
+    global _jog_thread
+    _jog_halt()
+    _jog_stop.clear()
+
+    def loop():
+        n = 0
+        while not _jog_stop.is_set():
+            if bumi and bumi.cw:
+                bumi.send(0, ver=ver, hor=hor, log=(n == 0))
+            n += 1
+            if _jog_stop.wait(0.05):
+                break
+
+    with _jog_lock:
+        _jog_thread = threading.Thread(target=loop, name="walk-jog", daemon=True)
+        _jog_thread.start()
+    if bumi:
+        bumi._add_log(f"JOG walk start ver={ver:.2f} hor={hor:.2f}")
+
+
+@app.route("/api/jog", methods=["POST"])
+def api_jog():
+    """Hold-to-walk. {stop:true} or action=default halts and sends DEFAULT."""
+    if not bumi or not bumi.cw:
+        return jsonify({"ok": False, "error": "DDS not connected", "dds_unmatched": True}), 503
+    data = request.get_json() or {}
+    if data.get("stop") or str(data.get("action", "")).lower() in ("stop", "default"):
+        _jog_halt()
+        ok = bumi.send(17, 0.0, 0.0, log=True)
+        return jsonify({"ok": ok, "action": "default", "id": 17, "mode": bumi.mode})
+    ready, err = _dds_cmd_ready()
+    if not ready:
+        return err
+    ver = float(data.get("ver", 0.35))
+    hor = float(data.get("hor", 0.0))
+    ver = max(-1.0, min(1.0, ver))
+    hor = max(-1.0, min(1.0, hor))
+    _jog_start(ver, hor)
+    return jsonify({"ok": True, "action": "walk", "id": 0, "ver": ver, "hor": hor, "mode": bumi.mode})
+
+
 @app.route("/api/cmd", methods=["POST"])
 def api_cmd():
     if not bumi or not bumi.cw:
-        return jsonify({"ok": False, "error": "DDS not connected"}), 503
+        return jsonify({"ok": False, "error": "DDS not connected", "dds_unmatched": True}), 503
     data = request.get_json() or {}
     raw = data.get("action", "")
     ver = float(data.get("ver", 0.0))
@@ -870,6 +1059,14 @@ def api_cmd():
         return jsonify({"ok": False, "error": f"Unknown: {action_name}",
                         "known": sorted(set(a["id"] for a in ACTIONS.values()))}), 400
 
+    # default always allowed; motion/start blocked when unmatched
+    if action_id != 17:
+        ready, err = _dds_cmd_ready()
+        if not ready:
+            return err
+
+    if action_id != 0:
+        _jog_halt()
     bumi._add_log(f"HTTP /api/cmd action={action_name} ver={ver} hor={hor} mode={bumi.mode}")
     if action_id in ZERO_AXES:
         ver, hor = 0.0, 0.0
@@ -881,6 +1078,11 @@ def api_cmd():
             return jsonify({"ok": True, "action": "start", "id": 5,
                             "skipped": True, "mode": bumi.mode,
                             "msg": "已在使能/准备，未发送 START"})
+        if bumi.mode not in (30, -1):
+            bumi._add_log(f"跳过使能: mode={bumi.mode} 非失能态，拒绝 START")
+            return jsonify({"ok": True, "action": "start", "id": 5,
+                            "skipped": True, "mode": bumi.mode,
+                            "msg": f"当前 Mode {bumi.mode}，未发送 START"})
         bumi.send(5, 0.0, 0.0)
         bumi.wait_mode(0, 2.0)
         return jsonify({"ok": True, "action": "start", "id": 5, "mode": bumi.mode})
@@ -1534,13 +1736,15 @@ def main():
     log.info(f"Log file: {LOG_FILE}")
     log.info(f"TQ file log: {file_log}")
     log.info("Diag: http://127.0.0.1:9550/api/diag")
+    log.info("Capabilities: jog=/api/jog dds_gate=on")
     log.info("Robot speak: POST /api/robot_speak  status GET /api/robot_speak/status")
     log.info(
         f"ControlCmd profile={'legacy-2axis' if cmd_axes_len()==2 else 'sdk-3.1.0-3axis'} "
-        f"BUMI_CMD_AXES={os.environ.get('BUMI_CMD_AXES', '3')}"
+        f"BUMI_CMD_AXES={os.environ.get('BUMI_CMD_AXES', '3')} "
+        f"BUMI_CMD_PACK={os.environ.get('BUMI_CMD_PACK', 'x0z')}"
     )
     if LOCAL_IP:
-        log.info(f"DDS will bind {LOCAL_IP} → {ROBOT_IP} (set BUMI_LOCAL_IP to override)")
+        log.info(f"DDS will bind {LOCAL_IP} → {','.join(DDS_PEERS)} (set BUMI_LOCAL_IP to override)")
     else:
         log.error("No 192.168.55.x on this PC — connect VONETS WiFi first, then restart")
     log.info("Connecting to robot...")

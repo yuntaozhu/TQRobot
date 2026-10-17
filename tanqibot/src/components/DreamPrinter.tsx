@@ -45,8 +45,9 @@ registerProcessor('pcm-processor', PCMProcessor);
 export function DreamPrinter() {
   const { send } = useRobot();
   const [cfg, setCfg] = useState<ClassroomConfig | null>(null);
-  const [status, setStatus] = useState("先到配置页连小布米和打印机。想画可以说「画出来」。");
+  const [status, setStatus] = useState("想画可以说「画出来」。打印机在右上角设置里选择。");
   const [text, setText] = useState("");
+  const [copies, setCopies] = useState(1);
   const [panels, setPanels] = useState<Panel[]>([]);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState("");
@@ -58,6 +59,7 @@ export function DreamPrinter() {
   const silenceRef = useRef(0);
   const samplesRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
+  const downloadRef = useRef<HTMLAnchorElement | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const nodeRef = useRef<AudioWorkletNode | null>(null);
 
@@ -112,19 +114,16 @@ export function DreamPrinter() {
     try {
       const src = await imageToDataUrl(panel.url);
       const bmp = await imageToTsplBitmap(src, 576);
-      await printerPrint({ ...bmp, title: panel.title.replace(/[a-zA-Z🎨✨]/g, "").slice(0, 12) });
-      setStatus("已送到 GP-1326D。");
+      const n = Math.min(3, Math.max(1, copies));
+      for (let i = 0; i < n; i++) {
+        await printerPrint({ ...bmp, title: panel.title.replace(/[a-zA-Z🎨✨]/g, "").slice(0, 12) });
+      }
+      setStatus(n > 1 ? `已送打印 ${n} 份。` : "已送到打印机。");
       cue("cheer");
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "打印失败");
     } finally {
       setBusy("");
-    }
-  }
-
-  async function printAll() {
-    for (const panel of panels.filter((p) => p.url)) {
-      await printPanel(panel);
     }
   }
 
@@ -218,82 +217,97 @@ export function DreamPrinter() {
     setStatus("画师已歇息。");
   }
 
-  return (
-    <div className="rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5">
-      <p className="text-base font-semibold text-cyan-100">{status}</p>
-      <p className="mt-1 text-sm text-slate-400">
-        {cfg?.printer.port ? `打印机 ${cfg.printer.port} · ESC/POS 蓝牙` : "请先到配置页选择打印机 COM 口"}
-      </p>
+  const latest = [...panels].reverse().find((p) => p.url) || panels[panels.length - 1];
 
-      <div className="mt-4 min-h-56 space-y-4">
-        {panels.length === 0 && (
-          <p className="py-14 text-center text-lg leading-relaxed text-slate-300">
-            先和小探宝聊，想好了再说「画出来」。
+  function downloadLatest() {
+    const a = downloadRef.current;
+    if (!latest?.url || !a) return;
+    a.href = latest.url;
+    a.download = "tanqi-drawing.png";
+    a.click();
+  }
+
+  return (
+    <div className="grid items-start gap-6 text-[#1a4d45] lg:grid-cols-[1.2fr_0.8fr]">
+      <a ref={downloadRef} className="hidden" />
+      <div className="flex min-h-[420px] items-center justify-center rounded-[32px] bg-white p-4">
+        {latest?.url ? (
+          <img src={latest.url} alt={latest.title} className="max-h-[520px] w-full object-contain" />
+        ) : (
+          <p className="px-6 text-center text-lg font-bold text-[#6d7a74]">
+            {busy === "draw" ? "正在画画…" : "说出想画的东西，这里会出现线稿。"}
           </p>
         )}
-        {panels.map((panel) => (
-          <div key={panel.id} className="overflow-hidden rounded-2xl border border-cyan-400/15 bg-black/25">
-            {panel.url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={panel.url} alt={panel.title} className="mx-auto max-h-80 bg-white object-contain" />
-            ) : (
-              <div className="py-16 text-center text-slate-400">探奇正在作画...</div>
-            )}
-            <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <div className="font-semibold">{panel.title}</div>
-              <button
-                type="button"
-                disabled={!panel.url || !!busy}
-                onClick={() => void printPanel(panel)}
-                className="min-h-12 rounded-2xl bg-cyan-400 px-4 font-black text-[#042028] disabled:opacity-40"
-              >
-                {busy === panel.id ? "打印中…" : "蓝牙打印"}
-              </button>
-            </div>
-          </div>
-        ))}
       </div>
 
-      <form onSubmit={(e) => void submitText(e)} className="mt-4 flex gap-2">
-        <input
-          className="min-h-14 min-w-0 flex-1 rounded-2xl px-4 text-base"
-          placeholder="先聊一聊，想好了再说画出来..."
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="submit" className="min-h-14 rounded-2xl bg-cyan-400 px-5 font-black text-[#042028]">
-          发送
-        </button>
-      </form>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!recording ? (
-          <button type="button" onClick={() => void startMic()} className="min-h-12 rounded-2xl bg-cyan-400 px-5 font-black text-[#042028]">
-            开始说话
-          </button>
-        ) : (
-          <button type="button" onClick={stopMic} className="min-h-12 rounded-2xl bg-rose-500 px-5 font-black text-white">
-            停止麦克风
-          </button>
-        )}
-        {panels.some((p) => p.url) && (
+      <div>
+        <p className="text-sm font-bold text-[#6d7a74]">想画什么?</p>
+        <form onSubmit={(e) => void submitText(e)} className="mt-2">
+          <input
+            className="min-h-14 w-full rounded-full px-5 text-base"
+            placeholder="月球上的小机器人"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </form>
+        <p className="mt-2 text-sm text-[#6d7a74]">{status}</p>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          {!recording ? (
+            <button
+              type="button"
+              onClick={() => void startMic()}
+              className="min-h-14 rounded-full bg-[#d7efe4] font-black"
+            >
+              说出想法
+            </button>
+          ) : (
+            <button type="button" onClick={stopMic} className="min-h-14 rounded-full bg-[#fdeaea] font-black text-[#b54747]">
+              停止说话
+            </button>
+          )}
           <button
             type="button"
-            disabled={!!busy}
-            onClick={() => void printAll()}
-            className="min-h-12 rounded-2xl border border-cyan-300/40 px-5 font-bold disabled:opacity-40"
+            disabled={!text.trim() || !!busy}
+            onClick={() => void addPanel(text.trim())}
+            className="min-h-14 rounded-full bg-white font-black disabled:opacity-40"
           >
-            打印全部
+            重画
           </button>
-        )}
-        <button type="button" onClick={() => cue("swing")} className="min-h-12 rounded-2xl border border-cyan-400/20 px-4 font-semibold">
-          挥手
-        </button>
-        <button type="button" onClick={() => cue("cheer")} className="min-h-12 rounded-2xl border border-cyan-400/20 px-4 font-semibold">
-          欢呼
-        </button>
-        <button type="button" onClick={() => void send("default", { ver: 0, hor: 0 })} className="min-h-12 rounded-2xl border border-cyan-400/20 px-4 font-semibold">
-          停止
-        </button>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between">
+          <span className="font-black">打印份数</span>
+          <div className="flex items-center gap-3 rounded-full bg-white px-3 py-1">
+            <button type="button" className="h-10 w-10 font-black" onClick={() => setCopies((n) => Math.max(1, n - 1))}>
+              −
+            </button>
+            <span className="w-6 text-center font-black">{copies}</span>
+            <button type="button" className="h-10 w-10 font-black" onClick={() => setCopies((n) => Math.min(3, n + 1))}>
+              +
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            disabled={!latest?.url || !!busy}
+            onClick={() => latest && void printPanel(latest)}
+            className="min-h-16 flex-1 rounded-full bg-[#1a4d45] text-lg font-black text-white disabled:opacity-40"
+          >
+            {busy && busy !== "draw" ? "打印中…" : "打印"}
+          </button>
+          <button
+            type="button"
+            disabled={!latest?.url}
+            onClick={downloadLatest}
+            aria-label="下载"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-xl font-black disabled:opacity-40"
+          >
+            ↓
+          </button>
+        </div>
       </div>
     </div>
   );

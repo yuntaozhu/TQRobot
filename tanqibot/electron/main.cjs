@@ -4,6 +4,7 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const http = require("http");
 const classroom = require("./classroom.cjs");
+const doubaoTts = require("./doubaoTts.cjs");
 const courseRoot = require("./courseRoot.cjs");
 const tqLog = require("./tqLog.cjs");
 
@@ -116,11 +117,19 @@ function spawnServer() {
       error: "找不到 BumiServer.exe。请确认 dist-autoip/BumiServer 存在。",
     };
   }
+  // Classroom field units: axes[0]=yaw, axes[2]=forward (fixes forward-as-turn).
+  // Override with BUMI_CMD_PACK=x0z for SDK-wiki layout.
+  const env = {
+    ...process.env,
+    BUMI_CMD_PACK: process.env.BUMI_CMD_PACK || "z0x",
+  };
   child = spawn(exe, [], {
     cwd: path.dirname(exe),
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
+    env,
   });
+  pushLog(`BumiServer spawn BUMI_CMD_PACK=${env.BUMI_CMD_PACK}`);
   spawnedByUs = true;
   child.stdout.on("data", (buf) => pushLog(buf.toString("utf8")));
   child.stderr.on("data", (buf) => pushLog(buf.toString("utf8")));
@@ -289,6 +298,16 @@ async function createWindow() {
     },
   });
   mainWindow.maximize();
+  mainWindow.on("enter-full-screen", () => {
+    try {
+      mainWindow.webContents.send("tanqi:windowFullscreen", { fullscreen: true });
+    } catch (_) {}
+  });
+  mainWindow.on("leave-full-screen", () => {
+    try {
+      mainWindow.webContents.send("tanqi:windowFullscreen", { fullscreen: false });
+    } catch (_) {}
+  });
   if (isDev()) {
     await mainWindow.loadURL("http://localhost:3000");
   } else {
@@ -369,6 +388,35 @@ if (!gotLock) {
     ipcMain.handle("tanqi:deviceVoice", (_e, payload) =>
       wrap(() => classroom.deviceVoice(payload && payload.wavBase64))
     );
+    ipcMain.handle("tanqi:synthesizeWelcome", (_e, payload) =>
+      wrap(() =>
+        doubaoTts.synthesizeWelcome(payload && payload.text, {
+          force: Boolean(payload && payload.force),
+        })
+      )
+    );
+    ipcMain.handle("tanqi:setWindowFullscreen", (_e, payload) => {
+      try {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          return { ok: false, error: "窗口未就绪" };
+        }
+        const next = Boolean(payload && payload.fullscreen);
+        mainWindow.setFullScreen(next);
+        return { ok: true, fullscreen: mainWindow.isFullScreen() };
+      } catch (e) {
+        return { ok: false, error: e && e.message ? e.message : String(e) };
+      }
+    });
+    ipcMain.handle("tanqi:getWindowFullscreen", () => {
+      try {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          return { ok: false, fullscreen: false };
+        }
+        return { ok: true, fullscreen: mainWindow.isFullScreen() };
+      } catch (e) {
+        return { ok: false, fullscreen: false, error: e && e.message ? e.message : String(e) };
+      }
+    });
     return createWindow();
   });
   app.on("window-all-closed", () => {

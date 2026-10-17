@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 备用：启用组播发现（部分机器人侧只发 SPDP 组播） -->
+<CycloneDDS>
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="eth1" address="192.168.55.101" multicast="true"/>
+      </Interfaces>
+      <ExternalNetworkAddress>192.168.55.101</ExternalNetworkAddress>
+      <Transport>udp</Transport>
+      <AllowMulticast>true</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>100</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer address="192.168.55.102"/>
+      </Peers>
+      <SPDPInterval>50ms</SPDPInterval>
+    </Discovery>
+    <Compatibility>
+      <StandardsConformance>lax</StandardsConformance>
+    </Compatibility>
+    <Tracing>
+      <Verbosity>fine</Verbosity>
+      <OutputFile>/tmp/cyclonedds_dance.log</OutputFile>
+    </Tracing>
+  </Domain>
+</CycloneDDS>

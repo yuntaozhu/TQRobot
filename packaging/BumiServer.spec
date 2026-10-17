@@ -33,6 +33,8 @@ hiddenimports = [
     "cyclonedds.qos",
     "cyclonedds.idl",
     "cyclonedds.idl.types",
+    "cyclonedds.builtin",
+    "cyclonedds.builtin_types",
     "cyclonedds._clayer",
     "bumi_control",
     "bumi_control.types",

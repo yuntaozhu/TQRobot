@@ -2,78 +2,107 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { BookOpen, Hand, Hexagon, Lightbulb, Settings, Square } from "lucide-react";
+import { useCourseUi } from "@/components/course-ui-context";
 import { useRobot } from "@/components/RobotProvider";
+import { SettingsPanel } from "@/components/settings-panel";
+import { useShellUi } from "@/components/shell-ui-context";
 
 const TABS = [
-  { href: "/", label: "配置", hint: "设备", match: (p: string) => p === "/" },
-  { href: "/courses/", label: "课程", hint: "上课", match: (p: string) => p.startsWith("/courses") },
-  { href: "/dream/", label: "造梦", hint: "打印", match: (p: string) => p.startsWith("/dream") },
-  { href: "/stage/", label: "舞台", hint: "迎宾", match: (p: string) => p.startsWith("/stage") },
+  { href: "/", label: "设备", icon: Hexagon, match: (p: string) => p === "/" },
+  { href: "/courses/", label: "上课", icon: BookOpen, match: (p: string) => p.startsWith("/courses") },
+  { href: "/dream/", label: "画画", icon: Lightbulb, match: (p: string) => p.startsWith("/dream") },
+  { href: "/stage/", label: "迎宾", icon: Hand, match: (p: string) => p.startsWith("/stage") },
 ];
+
+function isCoursePlayerPath(pathname: string): boolean {
+  if (pathname.startsWith("/courses/play")) return true;
+  if (pathname.startsWith("/courses/book/")) return true;
+  return false;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
   const { serverUp, state, emergencyStop, connecting, connect } = useRobot();
+  const { courseFullscreen, setCourseFullscreen } = useCourseUi();
+  const { settingsOpen, setSettingsOpen } = useShellUi();
   const mode = state?.mode ?? -1;
   const connected = Boolean(state?.connected || (mode >= 0 && (state?.frames ?? 0) > 0));
   const live = serverUp && connected;
+  const coursePlayer = isCoursePlayerPath(pathname);
+  const hideChrome = coursePlayer && courseFullscreen;
+
+  useEffect(() => {
+    if (!coursePlayer) {
+      setCourseFullscreen(false);
+      void window.tanqi?.setWindowFullscreen?.({ fullscreen: false }).catch(() => {});
+    }
+  }, [coursePlayer, setCourseFullscreen]);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-cyan-400/15 bg-[#061018]/90 px-4 py-3 backdrop-blur-md">
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold tracking-[0.28em] text-cyan-300/80">TANQIBOT</p>
-          <h1 className="truncate text-lg font-black">探奇课堂</h1>
-        </div>
-        {live ? (
-          <div className="rounded-full bg-cyan-400/15 px-3 py-1.5 text-sm font-semibold text-cyan-200">
-            小布米在线
-          </div>
-        ) : (
+    <div className="flex min-h-dvh flex-col bg-[#f7f8f3] text-[#1a4d45]">
+      {!hideChrome && (
+        <header className="sticky top-0 z-40 flex items-center gap-3 bg-[#f7f8f3]/95 px-4 py-3 backdrop-blur-md">
+          <img src="/images/bumi.png" alt="" className="h-10 w-10 rounded-full object-cover" />
+          <h1 className="min-w-0 flex-1 truncate text-xl font-black">探奇课堂</h1>
+          {live ? (
+            <span className="text-sm font-bold text-[#1a4d45]">● 已连接</span>
+          ) : (
+            <button
+              type="button"
+              disabled={connecting}
+              onClick={() => void connect()}
+              className="min-h-11 rounded-full px-3 text-sm font-bold text-[#6d7a74] disabled:opacity-60"
+            >
+              {connecting ? "连接中…" : "● 未连接"}
+            </button>
+          )}
           <button
             type="button"
-            disabled={connecting}
-            onClick={() => void connect()}
-            className={`min-h-12 rounded-2xl px-5 text-base font-black ${
-              connecting
-                ? "bg-amber-400/20 text-amber-100"
-                : "bg-cyan-400 text-[#042028] shadow-[0_0_24px_rgba(0,229,255,0.35)]"
-            }`}
+            onClick={() => void emergencyStop()}
+            className="flex min-h-12 items-center gap-2 rounded-full bg-[#fdeaea] px-4 text-base font-black text-[#b54747]"
           >
-            {connecting ? "连接中…" : "连接小布米"}
+            <Square size={14} fill="currentColor" />
+            紧急停止
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void emergencyStop()}
-          className="min-h-12 rounded-2xl bg-[#ff3d6e] px-5 text-base font-black text-white shadow-[0_0_24px_rgba(255,61,110,0.35)]"
-        >
-          紧急停止
-        </button>
-      </header>
+          <button
+            type="button"
+            aria-label="设置"
+            onClick={() => setSettingsOpen(true)}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-sm"
+          >
+            <Settings size={20} />
+          </button>
+        </header>
+      )}
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-28">{children}</main>
+      <main className={`min-h-0 flex-1 overflow-y-auto ${coursePlayer ? "px-0 py-0" : "px-4 py-2 pb-28"}`}>
+        {children}
+      </main>
 
-      <nav className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-4 border-t border-cyan-400/15 bg-[#07141c]/95 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-md">
-        {TABS.map((tab) => {
-          const active = tab.match(pathname);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={`flex min-h-20 flex-col items-center justify-center gap-0.5 px-1 py-2 text-center ${
-                active ? "text-cyan-200" : "text-slate-400"
-              }`}
-            >
-              <span
-                className={`h-1 w-8 rounded-full ${active ? "bg-cyan-300 shadow-[0_0_12px_#00e5ff]" : "bg-transparent"}`}
-              />
-              <span className="text-base font-black">{tab.label}</span>
-              <span className="text-[11px] opacity-70">{tab.hint}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      {!coursePlayer && (
+        <nav className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#1a4d45]/10 bg-white px-2 py-2 shadow-lg">
+          {TABS.map((tab) => {
+            const active = tab.match(pathname);
+            const Icon = tab.icon;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={`flex min-h-12 min-w-16 flex-col items-center justify-center rounded-full px-4 text-xs font-black ${
+                  active ? "bg-[#1a4d45] text-white" : "text-[#6d7a74]"
+                }`}
+              >
+                <Icon size={18} />
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
+      {settingsOpen && !hideChrome && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

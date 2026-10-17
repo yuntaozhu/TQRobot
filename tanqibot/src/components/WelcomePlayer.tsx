@@ -3,47 +3,56 @@
 import { useEffect, useRef, useState } from "react";
 import { useRobot } from "@/components/RobotProvider";
 
-const AUDIO_SRC = "/audio/welcome.mp3";
 const SWING_GAP_MS = 4000;
+const CUSTOM_KEY = "tq.welcomeCustom";
+const PRESET_SRC = "/audio/welcome-preset.mp3";
+const DEFAULT_HINT = "预置欢迎语循环播放，每圈开头挥一次手。";
+
+function b64ToObjectUrl(b64: string, mime = "audio/mpeg"): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mime }));
+}
 
 export function WelcomePlayer({ requireStanding = true }: { requireStanding?: boolean }) {
   const { modulesOpen, send, emergencyStop, lockReason } = useRobot();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const lastSwing = useRef(0);
   const loopArmed = useRef(false);
   const sendRef = useRef(send);
   sendRef.current = send;
+  const playingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState("");
+  const [mode, setMode] = useState<"welcome" | "intro" | "bye">("welcome");
+  const [siteChecked, setSiteChecked] = useState(false);
+  const [customText, setCustomText] = useState("小朋友们好，欢迎来到探奇课堂。");
   const allowed = !requireStanding || modulesOpen;
+  const script =
+    mode === "intro"
+      ? "我是小布米，今天带大家一起探奇。"
+      : mode === "bye"
+        ? "今天的探奇结束啦，小朋友们再见。"
+        : "小朋友们好！欢迎来到探奇课堂。";
 
   useEffect(() => {
-    const el = audioRef.current;
-    if (!el) return;
-    const cueSwing = () => {
-      const now = Date.now();
-      if (now - lastSwing.current < SWING_GAP_MS) return;
-      lastSwing.current = now;
-      void sendRef.current("swing", { ver: 0.3, hor: 0 }).catch(() => {});
-    };
-    const onTime = () => {
-      if (el.currentTime > 0.8) loopArmed.current = true;
-      if (loopArmed.current && el.currentTime < 0.2) {
-        loopArmed.current = false;
-        cueSwing();
-      }
-    };
-    const onPlay = () => {
-      setPlaying(true);
-      cueSwing();
-    };
-    const onPause = () => setPlaying(false);
-    el.addEventListener("timeupdate", onTime);
-    el.addEventListener("play", onPlay);
-    el.addEventListener("pause", onPause);
+    try {
+      const saved = localStorage.getItem(CUSTOM_KEY);
+      if (saved) setCustomText(saved);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
     return () => {
-      el.removeEventListener("timeupdate", onTime);
-      el.removeEventListener("play", onPlay);
-      el.removeEventListener("pause", onPause);
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -53,47 +62,225 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
     if (el && !el.paused) {
       el.pause();
       el.currentTime = 0;
-      setPlaying(false);
-      void emergencyStop();
     }
+    playingRef.current = false;
+    setPlaying(false);
+    void emergencyStop();
   }, [allowed, emergencyStop]);
 
+  const cueSwing = () => {
+    if (!allowed) return;
+    const now = Date.now();
+    if (now - lastSwing.current < SWING_GAP_MS) return;
+    lastSwing.current = now;
+    void sendRef.current("swing", { ver: 0.3, hor: 0 }).catch(() => {});
+  };
+
+  const revokeObjectUrl = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  };
+
   const stopAll = async () => {
+    playingRef.current = false;
     const el = audioRef.current;
     if (el) {
       el.pause();
       el.currentTime = 0;
+      el.onended = null;
+      el.ontimeupdate = null;
+      el.onplay = null;
+      el.onpause = null;
     }
     setPlaying(false);
+    setBusy(false);
     await emergencyStop();
   };
 
+  const bindLoopSwing = (el: HTMLAudioElement) => {
+    loopArmed.current = false;
+    el.ontimeupdate = () => {
+      if (el.currentTime > 0.8) loopArmed.current = true;
+      if (loopArmed.current && el.currentTime < 0.2) {
+        loopArmed.current = false;
+        cueSwing();
+      }
+    };
+    el.onplay = () => {
+      setPlaying(true);
+      cueSwing();
+    };
+    el.onpause = () => {
+      if (!playingRef.current) setPlaying(false);
+    };
+  };
+
+  const playPreset = async (once = false) => {
+    const el = audioRef.current;
+    if (!el) return;
+    revokeObjectUrl();
+    el.loop = !once;
+    el.src = PRESET_SRC;
+    if (once) {
+      el.ontimeupdate = null;
+      el.onplay = () => setPlaying(true);
+      el.onended = () => {
+        playingRef.current = false;
+        setPlaying(false);
+      };
+    } else {
+      bindLoopSwing(el);
+    }
+    playingRef.current = true;
+    setHint(once ? "正在试听欢迎语。" : DEFAULT_HINT);
+    try {
+      await el.play();
+      setPlaying(true);
+    } catch (e) {
+      setHint(e instanceof Error ? e.message : "预置欢迎语无法播放");
+      playingRef.current = false;
+      setPlaying(false);
+    }
+  };
+
+  const playCustomTts = async (text?: string, once = false) => {
+    const clean = (text ?? customText).trim();
+    if (!clean) return;
+    try {
+      localStorage.setItem(CUSTOM_KEY, clean);
+    } catch {
+      /* ignore */
+    }
+    setBusy(true);
+    setHint("正在用上课同款音色合成…");
+    try {
+      const ipc = window.tanqi;
+      if (!ipc?.synthesizeWelcome) {
+        setHint("请在桌面端打开，或改用默认预置欢迎语。");
+        return;
+      }
+      const r = await ipc.synthesizeWelcome({ text: clean });
+      if (!r.ok || !r.mp3Base64) {
+        setHint(r.error || "合成失败");
+        return;
+      }
+      revokeObjectUrl();
+      const url = b64ToObjectUrl(r.mp3Base64);
+      objectUrlRef.current = url;
+      const el = audioRef.current;
+      if (!el) {
+        setHint("音频组件未就绪");
+        return;
+      }
+      el.loop = !once;
+      el.src = url;
+      if (once) {
+        el.ontimeupdate = null;
+        el.onplay = () => setPlaying(true);
+        el.onended = () => {
+          playingRef.current = false;
+          setPlaying(false);
+        };
+      } else {
+        bindLoopSwing(el);
+      }
+      playingRef.current = true;
+      setHint(r.cached ? "已缓存 · 天才童声" : "已合成 · 天才童声");
+      await el.play();
+      setPlaying(true);
+    } catch (e) {
+      setHint(e instanceof Error ? e.message : "合成失败");
+      playingRef.current = false;
+      setPlaying(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const modes: { id: "welcome" | "intro" | "bye"; label: string }[] = [
+    { id: "welcome", label: "欢迎" },
+    { id: "intro", label: "介绍" },
+    { id: "bye", label: "再见" },
+  ];
+
   return (
-    <div className="rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5">
-      <h3 className="text-xl font-black">门口欢迎音频</h3>
-      <p className="mt-2 text-sm leading-6 text-slate-300">
-        播放《昆御府幼儿园欢迎你》。循环时每圈开头挥一次手（间隔至少 4 秒）。
-      </p>
-      <audio ref={audioRef} src={AUDIO_SRC} loop preload="auto" className="mt-4 w-full" controls={false} />
-      {!allowed && (
-        <p className="mt-3 text-sm font-medium text-rose-300">站稳后才能播放并挥手。{lockReason}</p>
-      )}
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          disabled={!allowed}
-          className="min-h-16 rounded-2xl bg-cyan-400 text-lg font-black text-[#042028] disabled:opacity-40"
-          onClick={() => void audioRef.current?.play()}
-        >
-          {playing ? "播放中" : "开始欢迎"}
-        </button>
-        <button
-          type="button"
-          className="min-h-16 rounded-2xl bg-[#ff3d6e] text-lg font-black text-white"
-          onClick={() => void stopAll()}
-        >
-          停止音频并停机
-        </button>
+    <div className="grid gap-6 text-[#1a4d45] lg:grid-cols-[220px_1fr]">
+      <div>
+        <div className="flex flex-col gap-3">
+          {modes.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                void stopAll();
+                setMode(item.id);
+              }}
+              className={`min-h-16 rounded-3xl px-4 text-left text-lg font-black ${
+                mode === item.id ? "bg-[#d7efe4]" : "bg-white"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <label className="mt-4 flex items-center gap-2 text-sm font-bold">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={siteChecked}
+            onChange={(e) => setSiteChecked(e.target.checked)}
+          />
+          场地已检查
+        </label>
+      </div>
+
+      <div className="relative min-h-[420px]">
+        <img src="/images/bumi.png" alt="小布米" className="mx-auto max-h-[460px] object-contain" />
+        <div className="absolute top-6 right-0 max-w-xs rounded-3xl bg-white px-4 py-3 text-base font-bold shadow-sm">
+          {script}
+        </div>
+        <audio ref={audioRef} preload="auto" className="hidden" controls={false} />
+        {hint && <p className="mt-2 text-center text-sm text-[#6d7a74]">{hint}</p>}
+        {!allowed && (
+          <p className="mt-2 text-center text-sm font-bold text-[#b54747]">
+            听一听可以先播。开始迎宾需要小布米站稳。{lockReason}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap justify-end gap-3">
+          {playing && (
+            <button
+              type="button"
+              className="min-h-14 rounded-full bg-white px-5 font-black"
+              onClick={() => void stopAll()}
+            >
+              停止迎宾
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            className="min-h-14 rounded-full bg-white px-5 font-black disabled:opacity-40"
+            onClick={() => {
+              if (mode === "welcome") void playPreset(true);
+              else void playCustomTts(script, true);
+            }}
+          >
+            听一听
+          </button>
+          <button
+            type="button"
+            disabled={busy || !siteChecked || !allowed}
+            className="min-h-16 rounded-full bg-[#1a4d45] px-8 text-lg font-black text-white disabled:opacity-40"
+            onClick={() => {
+              if (mode === "welcome") void playPreset(false);
+              else void playCustomTts(script, false);
+            }}
+          >
+            {busy ? "合成中…" : playing ? "迎宾中" : "开始迎宾"}
+          </button>
+        </div>
       </div>
     </div>
   );

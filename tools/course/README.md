@@ -37,6 +37,28 @@ C:\course\第一册\第1册第09课望远镜\resource\...
 播放 URL：`/courses/play/?book=第一册&lesson=第1册第09课望远镜`  
 上课：连接小布米 → 课程页选课。
 
+## 已有 MP3 只补清单（不重合成）
+
+```bat
+REM 1) 从 md 生成 courserobot.json
+set PYTHONUTF8=1
+python d:\bumi\bumi\tools\course\generate_courserobot_json.py --lesson "F:\tqcourse\1册\第1册第01课……"
+
+REM 2) 挂已有 resource/voice/*.mp3 → coursevoice.json（不调豆包）
+python d:\bumi\bumi\tools\course\link_coursevoice_from_mp3.py --root "F:\tqcourse\1册" --lessons 01-08
+```
+
+## 门口欢迎语（M6）
+
+与课件同音色（豆包天才童声），替换旧「昆御府」welcome.mp3：
+
+```bat
+set DOUBAO_TTS_API_KEY=...
+python d:\bumi\bumi\tools\course\generate_welcome_voice.py --force
+```
+
+Pad 运行时也可合成：环境变量 `DOUBAO_TTS_API_KEY`，或 `%APPDATA%\tanqiBot\classroom.json` 的 `doubaoTtsApiKey`。
+
 ## Bumi 动作
 
 仅 `swing|cheer|shake|tear|default`，见 `generate_courserobot_json.py` 映射。

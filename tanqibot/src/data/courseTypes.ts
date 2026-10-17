@@ -2,9 +2,14 @@
 
 export type BumiCue = "swing" | "cheer" | "shake" | "tear" | "default";
 
+/** Short classroom step. Not a continuous walk. */
+export type WalkStep = "forward" | "back" | "left" | "right";
+
 export type CourseBumi = {
   onEnter?: BumiCue;
   onComplete?: BumiCue;
+  /** One short step when the page opens. Keep clear of onEnter gestures. */
+  step?: WalkStep;
   ver?: number;
 };
 

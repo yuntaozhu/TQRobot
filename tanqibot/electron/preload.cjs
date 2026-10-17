@@ -17,4 +17,14 @@ contextBridge.exposeInMainWorld("tanqi", {
   fetchDataUrl: (url) => ipcRenderer.invoke("tanqi:fetchDataUrl", url),
   deviceChat: (payload) => ipcRenderer.invoke("tanqi:deviceChat", payload),
   deviceVoice: (payload) => ipcRenderer.invoke("tanqi:deviceVoice", payload),
+  synthesizeWelcome: (payload) => ipcRenderer.invoke("tanqi:synthesizeWelcome", payload),
+  setWindowFullscreen: (payload) => ipcRenderer.invoke("tanqi:setWindowFullscreen", payload),
+  getWindowFullscreen: () => ipcRenderer.invoke("tanqi:getWindowFullscreen"),
+  onWindowFullscreen: (handler) => {
+    const listener = (_event, data) => {
+      if (typeof handler === "function") handler(data);
+    };
+    ipcRenderer.on("tanqi:windowFullscreen", listener);
+    return () => ipcRenderer.removeListener("tanqi:windowFullscreen", listener);
+  },
 });

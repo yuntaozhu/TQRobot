@@ -5,8 +5,10 @@ These Python dataclass types mirror the C++ IDL definitions from noetix_sdk_bumi
 The typename strings must exactly match the C++ type names for DDS discovery.
 
 ControlCmd wire layout depends on robot firmware:
-  BUMI_CMD_AXES=3  GitHub SDK v3.1.0  axes[3] = [ver/x, 0, hor/z]
+  BUMI_CMD_AXES=3  GitHub SDK v3.1.0  axes[3] = [ver/x, 0, hor/z]  (default pack x0z)
   BUMI_CMD_AXES=2  older firmware     axes[2] = [hor, ver]
+  BUMI_CMD_PACK=z0x  field units where axes[0]=yaw/hor, axes[2]=forward/ver
+tanqiBot classroom spawn defaults BUMI_CMD_PACK=z0x (forward-as-turn fix).
 tanqiBot2 (old firmware) sets BUMI_CMD_AXES=2 before starting BumiServer.
 """
 
@@ -25,6 +27,10 @@ def pack_cmd_axes(ver: float = 0.0, hor: float = 0.0):
     """Pack ver/hor into the firmware-specific axes array."""
     if cmd_axes_len() == 2:
         return [float(hor), float(ver)]
+    # x0z = SDK wiki [x/ver, 0, z/hor]; z0x = field units that treat axes[0] as yaw
+    pack = os.environ.get("BUMI_CMD_PACK", "x0z").strip().lower()
+    if pack in ("z0x", "hor_ver", "swap"):
+        return [float(hor), 0.0, float(ver)]
     return [float(ver), 0.0, float(hor)]
 
 

@@ -47,7 +47,14 @@ export async function bumiState(): Promise<BumiState> {
 export async function bumiCmd(
   action: BumiActionId | number,
   extra: { ver?: number; hor?: number } = {}
-): Promise<{ ok: boolean; mode?: number; skipped?: boolean; error?: string; msg?: string }> {
+): Promise<{
+  ok: boolean;
+  mode?: number;
+  skipped?: boolean;
+  error?: string;
+  msg?: string;
+  dds_unmatched?: boolean;
+}> {
   const body = {
     action,
     ver: extra.ver ?? 0.3,
@@ -55,7 +62,12 @@ export async function bumiCmd(
   };
   const proxied = await viaElectron("/api/cmd", { method: "POST", body, timeoutMs: 12000 });
   if (proxied) {
-    if (!proxied.ok) throw new Error(proxied.data?.error || proxied.error || "指令失败");
+    if (!proxied.ok) {
+      const err = proxied.data?.error || proxied.error || "指令失败";
+      const e = new Error(err) as Error & { dds_unmatched?: boolean };
+      e.dds_unmatched = Boolean(proxied.data?.dds_unmatched || proxied.status === 503);
+      throw e;
+    }
     return proxied.data;
   }
   const r = await fetch(`${BUMI_URL}/api/cmd`, {
@@ -65,8 +77,83 @@ export async function bumiCmd(
     signal: AbortSignal.timeout(12000),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  if (!r.ok) {
+    const e = new Error(data.error || `HTTP ${r.status}`) as Error & { dds_unmatched?: boolean };
+    e.dds_unmatched = Boolean(data.dds_unmatched || r.status === 503);
+    throw e;
+  }
   return data;
+}
+
+/** Hold-to-walk. Server repeats WALK until stop. unsupported=true means old BumiServer. */
+export async function bumiJog(extra: {
+  ver?: number;
+  hor?: number;
+  stop?: boolean;
+}): Promise<{
+  ok: boolean;
+  unsupported?: boolean;
+  error?: string;
+  mode?: number;
+  dds_unmatched?: boolean;
+}> {
+  const body = {
+    ver: extra.ver ?? 0,
+    hor: extra.hor ?? 0,
+    stop: Boolean(extra.stop),
+  };
+  const proxied = await viaElectron("/api/jog", { method: "POST", body, timeoutMs: 4000 });
+  if (proxied) {
+    if (proxied.status === 404) return { ok: false, unsupported: true };
+    if (!proxied.ok) {
+      return {
+        ok: false,
+        error: proxied.data?.error || proxied.error || "行走失败",
+        dds_unmatched: Boolean(proxied.data?.dds_unmatched || proxied.status === 503),
+      };
+    }
+    return proxied.data || { ok: true };
+  }
+  const r = await fetch(`${BUMI_URL}/api/jog`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(4000),
+  });
+  if (r.status === 404) return { ok: false, unsupported: true };
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    return {
+      ok: false,
+      error: data.error || `HTTP ${r.status}`,
+      dds_unmatched: Boolean(data.dds_unmatched || r.status === 503),
+    };
+  }
+  return data;
+}
+
+/** M0: confirm packaged BumiServer exposes /api/jog. */
+export async function bumiDiag(): Promise<{
+  ok: boolean;
+  capabilities?: { jog?: boolean };
+  cmd_readers?: number;
+  error?: string;
+}> {
+  const proxied = await viaElectron("/api/diag", { timeoutMs: 3000 });
+  if (proxied) {
+    if (!proxied.ok) return { ok: false, error: proxied.error || "diag failed" };
+    return proxied.data || { ok: true };
+  }
+  try {
+    const r = await fetch(`${BUMI_URL}/api/diag`, {
+      signal: AbortSignal.timeout(3000),
+      cache: "no-store",
+    });
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    return r.json();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export function sleep(ms: number) {
@@ -119,6 +206,9 @@ export type RobotSpeakResult = {
   backend?: string | null;
   media_ok?: boolean;
   error?: string;
+  replaced?: boolean;
+  topic?: string | null;
+  readers?: number | null;
 };
 
 /** Push MP3 to robot speakers via MediaController (EDU) — /api/robot_speak */
@@ -132,6 +222,9 @@ export async function bumiRobotSpeakMp3(mp3Base64: string): Promise<RobotSpeakRe
         error: proxied.data?.error || proxied.error || "robot_speak failed",
         media_ok: proxied.data?.media_ok,
         backend: proxied.data?.backend,
+        replaced: proxied.data?.replaced,
+        topic: proxied.data?.topic,
+        readers: proxied.data?.readers,
       };
     }
     return {
@@ -140,6 +233,8 @@ export async function bumiRobotSpeakMp3(mp3Base64: string): Promise<RobotSpeakRe
       bytes: proxied.data?.bytes,
       backend: proxied.data?.backend,
       media_ok: proxied.data?.media_ok ?? true,
+      topic: proxied.data?.topic,
+      readers: proxied.data?.readers,
     };
   }
   try {
@@ -150,8 +245,25 @@ export async function bumiRobotSpeakMp3(mp3Base64: string): Promise<RobotSpeakRe
       signal: AbortSignal.timeout(60000),
     });
     const data = (await r.json().catch(() => ({}))) as RobotSpeakResult;
-    if (!r.ok) return { ok: false, error: data.error || `HTTP ${r.status}`, media_ok: data.media_ok };
-    return { ok: true, queued: true, bytes: data.bytes, backend: data.backend, media_ok: data.media_ok };
+    if (!r.ok) {
+      return {
+        ok: false,
+        error: data.error || `HTTP ${r.status}`,
+        media_ok: data.media_ok,
+        replaced: data.replaced,
+        topic: data.topic,
+        readers: data.readers,
+      };
+    }
+    return {
+      ok: true,
+      queued: true,
+      bytes: data.bytes,
+      backend: data.backend,
+      media_ok: data.media_ok,
+      topic: data.topic,
+      readers: data.readers,
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -171,6 +283,22 @@ export async function bumiRobotSpeakStop(): Promise<void> {
   } catch {
     /* ignore */
   }
+}
+
+/** Block until the current robot clip leaves "playing", or the page aborts. */
+export async function waitForRobotSpeakIdle(signal: AbortSignal, timeoutMs = 120000): Promise<RobotSpeakResult> {
+  const started = Date.now();
+  while (!signal.aborted && Date.now() - started < timeoutMs) {
+    const st = await bumiRobotSpeakStatus();
+    const status = st?.status;
+    if (status === "error" || st?.last_ok === false) {
+      return { ok: false, error: String(st?.error || "机身未播") };
+    }
+    if (status === "idle") return { ok: true };
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (signal.aborted) return { ok: false, replaced: true };
+  return { ok: false, error: "等待小布米播完超时" };
 }
 
 export async function bumiRobotSpeakStatus(): Promise<Record<string, unknown> | null> {

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 对齐 Windows BumiServer / WSL media_proxy 的可用配置 -->
+<CycloneDDS>
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface address="192.168.55.101"/>
+      </Interfaces>
+      <Transport>udp</Transport>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <!-- BumiServer 默认占 index 1；舞蹈部署用 auto 避开冲突 -->
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>100</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer address="192.168.55.102"/>
+      </Peers>
+      <SPDPInterval>50ms</SPDPInterval>
+    </Discovery>
+    <Compatibility>
+      <StandardsConformance>lax</StandardsConformance>
+    </Compatibility>
+    <Tracing>
+      <Verbosity>fine</Verbosity>
+      <OutputFile>/tmp/cyclonedds_dance.log</OutputFile>
+    </Tracing>
+  </Domain>
+</CycloneDDS>

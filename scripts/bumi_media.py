@@ -5,11 +5,10 @@ Pipeline:
   MP3 bytes → ffmpeg → WAV 2ch@16k PCM → publish_external_audio_playback_stream
 
 Backends (first available wins):
-  1) mediacontrol_py (official pybind)
-  2) example_media / test_media CLI (BUMI_EXAMPLE_MEDIA / BUMI_TEST_MEDIA)
+  1) mediacontrol_py (official pybind, Linux)
+  2) cyclonedds publisher (Windows / Pad)
+  3) example_media / test_media CLI (BUMI_EXAMPLE_MEDIA / BUMI_TEST_MEDIA)
 """
-
-from __future__ import annotations
 
 import os
 import sys
@@ -32,6 +31,92 @@ except Exception:  # pragma: no cover
 LogFn = Callable[[str], None]
 
 
+class NoAudioSubscriber(RuntimeError):
+    """Robot motion DDS is up, but no matching audio reader."""
+
+
+def make_audio_types(header_name: str, stream_name: str):
+    """Build IDL classes. Annotations must stay live objects (no future annotations)."""
+    from dataclasses import dataclass, field
+    from cyclonedds.idl import IdlStruct
+    from cyclonedds.idl.types import int8, sequence, uint32, uint64
+
+    @dataclass
+    class AgentHeader(IdlStruct, typename=header_name):
+        message_id: uint64 = 0
+        timestamp_us: uint64 = 0
+        sn: str = ""
+
+    @dataclass
+    class AgentAudioStream(IdlStruct, typename=stream_name):
+        header: AgentHeader = field(default_factory=AgentHeader)
+        timestamp_us: uint64 = 0
+        channels: uint32 = 2
+        sample_rate: uint32 = 16000
+        format: uint32 = 2
+        duration_ms: uint32 = 20
+        audio_data: sequence[int8] = field(default_factory=list)
+
+    return AgentHeader, AgentAudioStream
+
+
+def _infer_header(stream_type: str) -> str:
+    env = os.environ.get("BUMI_AUDIO_HEADER_TYPENAME", "").strip()
+    if env:
+        return env
+    suffix = "::audio::Stream"
+    if stream_type.endswith(suffix):
+        return stream_type[: -len(suffix)] + "::Header"
+    return "agent::Header"
+
+
+def _is_motion_topic(name: str) -> bool:
+    n = (name or "").lower()
+    return any(k in n for k in ("control_cmd", "control_mode", "robot_status", "motorcmd", "motor_cmd"))
+
+
+def _audio_score(name: str, type_name: str) -> int:
+    blob = f"{name} {type_name}".lower()
+    if not any(k in blob for k in ("audio", "playback", "speaker", "voice", "media")):
+        return 99
+    if "playback" in blob:
+        return 0
+    if "speaker" in blob:
+        return 1
+    if "audio" in blob:
+        return 2
+    if "voice" in blob:
+        return 3
+    return 4
+
+
+def discover_subscriptions(dp, attempts: int = 4, pause: float = 0.12) -> dict:
+    """Remote readers visible on this participant. topic name -> type name."""
+    from cyclonedds.builtin import BuiltinDataReader, BuiltinTopicDcpsSubscription
+
+    reader = BuiltinDataReader(dp, BuiltinTopicDcpsSubscription)
+    found: dict = {}
+    for i in range(attempts):
+        before = len(found)
+        try:
+            samples = reader.read(64)
+        except Exception as e:
+            _log(f"discover read fail: {e}", "WARN")
+            break
+        for sample in samples or []:
+            name = getattr(sample, "topic_name", "") or ""
+            if not name or name.startswith("DCPS"):
+                continue
+            found[name] = getattr(sample, "type_name", "") or ""
+        # A new builtin reader often delivers the list in more than one read.
+        # Returning on the first hit dropped topics, then later calls saw none.
+        if found and i > 0 and len(found) == before:
+            break
+        if i + 1 < attempts:
+            time.sleep(pause)
+    return found
+
+
 def _log(msg: str, level: str = "INFO") -> None:
     tq_log(f"media {msg}", level)
 
@@ -43,14 +128,30 @@ def find_ffmpeg() -> Optional[str]:
     which = shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
     if which:
         return which
-    # common Windows locations
-    for p in (
-        r"C:\ffmpeg\bin\ffmpeg.exe",
-        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "ffmpeg", "bin", "ffmpeg.exe"),
-    ):
-        if p and os.path.isfile(p):
-            return p
+
+    roots = [
+        r"C:\ffmpeg",
+        r"C:\Program Files\ffmpeg",
+        r"C:\Program Files\ffmpeg\ffmpeg-9.0.2-full_build",
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "ffmpeg"),
+    ]
+    base = r"C:\Program Files\ffmpeg"
+    if os.path.isdir(base):
+        try:
+            for name in os.listdir(base):
+                roots.append(os.path.join(base, name))
+        except Exception:
+            pass
+
+    seen = set()
+    for root in roots:
+        if not root or root in seen:
+            continue
+        seen.add(root)
+        for rel in (os.path.join("bin", "ffmpeg.exe"), "ffmpeg.exe"):
+            p = os.path.join(root, rel)
+            if os.path.isfile(p):
+                return p
     return None
 
 
@@ -243,6 +344,227 @@ class MediaControlPyBackend(MediaBackend):
         _log(f"playback done frames={frames_sent} wall={dur:.1f}s samples={len(pcm2)}")
 
 
+class CycloneAudioBackend(MediaBackend):
+    """Windows/Pad path: publish PCM with cyclonedds, no mediacontrol_py.
+
+    Uses the BumiServer participant when bound, so discovery shares the robot
+    network config. Topic and type come from a remote audio reader when one
+    exists. audio_data is signed bytes (vector<char>), 2ch 16 kHz format=2.
+    """
+
+    name = "cyclone_dds"
+
+    def __init__(self) -> None:
+        self._shared_dp = None
+        self._owned_dp = None
+        self._writer = None
+        self._stream_cls = None
+        self._header_cls = None
+        self._topic_name = ""
+        self._type_name = ""
+        self._discovered: dict = {}
+        self.readers = 0
+
+    def available(self) -> bool:
+        try:
+            import cyclonedds  # noqa: F401
+            from cyclonedds.domain import DomainParticipant  # noqa: F401
+            return True
+        except Exception as e:
+            _log(f"cyclonedds import fail: {e}", "WARN")
+            return False
+
+    def set_participant(self, dp) -> None:
+        self._shared_dp = dp
+        self._writer = None
+        _log("cyclone audio bound to control participant")
+
+    def _participant(self):
+        if self._shared_dp is not None:
+            return self._shared_dp
+        if self._owned_dp is None:
+            from cyclonedds.domain import DomainParticipant
+            self._owned_dp = DomainParticipant()
+        return self._owned_dp
+
+    def _search_participants(self):
+        """Control participant first, then other domains on the same peer list."""
+        found_dps = []
+        primary = self._participant()
+        found_dps.append(primary)
+        raw = os.environ.get("BUMI_AUDIO_DOMAINS", "1").strip()
+        extra = getattr(self, "_extra_dps", None)
+        if extra is None:
+            self._extra_dps = {}
+            extra = self._extra_dps
+        from cyclonedds.domain import DomainParticipant
+        for part in raw.split(","):
+            part = part.strip()
+            if not part.isdigit():
+                continue
+            domain_id = int(part)
+            if domain_id == 0:
+                continue
+            if domain_id not in extra:
+                try:
+                    extra[domain_id] = DomainParticipant(domain_id)
+                    _log(f"audio discovery participant domain={domain_id}")
+                except Exception as e:
+                    _log(f"audio domain {domain_id} skip: {e}", "WARN")
+                    continue
+            found_dps.append(extra[domain_id])
+        return found_dps
+
+    def _resolve_endpoint(self) -> None:
+        env_topic = os.environ.get("BUMI_AUDIO_TOPIC", "").strip()
+        env_type = os.environ.get("BUMI_AUDIO_TYPENAME", "").strip()
+        merged = {}
+        chosen_dp = None
+        chosen_audio = None
+        for dp in self._search_participants():
+            found = discover_subscriptions(dp, attempts=4, pause=0.15)
+            for name, typ in found.items():
+                merged.setdefault(name, typ)
+            if chosen_audio is not None:
+                continue
+            audio = sorted(
+                ((n, t) for n, t in found.items() if _audio_score(n, t) < 99 and not _is_motion_topic(n)),
+                key=lambda it: _audio_score(it[0], it[1]),
+            )
+            if audio:
+                chosen_dp = dp
+                chosen_audio = audio[0]
+        if not merged and self._discovered:
+            merged = dict(self._discovered)
+            _log(
+                "dds readers empty, reuse last: "
+                + ", ".join(list(merged.keys())[:12])
+            )
+        elif merged:
+            self._discovered = merged
+            _log("dds readers " + ", ".join(f"{n} [{t}]" for n, t in list(merged.items())[:12]))
+        else:
+            _log("dds readers none", "WARN")
+
+        peer_note = os.environ.get("BUMI_DDS_PEERS", "").strip() or os.environ.get(
+            "BUMI_ROBOT_IP", "192.168.55.102"
+        ).strip()
+        motion = [n for n in merged if _is_motion_topic(n)]
+        if env_topic:
+            topic = env_topic
+            typ = env_type or merged.get(env_topic) or "agent::audio::Stream"
+            dp = chosen_dp or self._participant()
+        elif chosen_audio and chosen_dp is not None:
+            topic, typ = chosen_audio
+            if env_type:
+                typ = env_type
+            dp = chosen_dp
+            _log(f"audio reader picked topic={topic} type={typ}")
+        elif motion:
+            shown = ", ".join(list(merged.keys())[:12])
+            raise NoAudioSubscriber(
+                f"同一条 DDS（对端 {peer_note}）上只有动作话题，没有音频订阅。"
+                f"机身 MediaController 未在该网络监听播放。发现: {shown}"
+            )
+        else:
+            shown = ", ".join(list(merged.keys())[:12]) or "无"
+            raise NoAudioSubscriber(
+                f"同一条 DDS（对端 {peer_note}）上没有音频订阅。"
+                f"机身 MediaController 未在该网络监听播放。发现: {shown}"
+            )
+        self._open_writer(dp, topic, typ or "agent::audio::Stream")
+
+    def _open_writer(self, dp, topic_name: str, type_name: str) -> None:
+        if (
+            self._writer is not None
+            and self._topic_name == topic_name
+            and self._type_name == type_name
+            and getattr(self, "_writer_dp", None) is dp
+        ):
+            return
+        from cyclonedds.topic import Topic
+        from cyclonedds.pub import DataWriter
+        from cyclonedds.qos import Qos, Policy
+
+        header_name = _infer_header(type_name)
+        header_cls, stream_cls = make_audio_types(header_name, type_name)
+        qos = Qos(Policy.Reliability.Reliable(0))
+        topic = Topic(dp, topic_name, stream_cls, qos=qos)
+        self._writer = DataWriter(dp, topic)
+        self._writer_dp = dp
+        self._stream_cls = stream_cls
+        self._header_cls = header_cls
+        self._topic_name = topic_name
+        self._type_name = type_name
+        _log(f"cyclone writer topic={topic_name} type={type_name} header={header_name}")
+
+    def _matched_readers(self) -> int:
+        try:
+            st = self._writer.get_publication_matched_status()
+            return int(getattr(st, "current_count", 0) or 0)
+        except Exception as e:
+            _log(f"match status skip: {e}", "WARN")
+            return 0
+
+    def play_wav(self, wav_path: str, stop_event: threading.Event) -> None:
+        self._resolve_endpoint()
+        pcm, ch, sr = read_wav_int16(wav_path)
+        pcm2 = to_2ch(pcm, ch)
+        if sr != 16000:
+            _log(f"WARN sample_rate={sr} (expect 16000)", "WARN")
+        frame = max(1, (sr // 50) * 2)  # 20ms, 2ch int16
+        Stream = self._stream_cls
+        Header = self._header_cls
+        offset = 0
+        frames_sent = 0
+        self.readers = 0
+        t0 = time.time()
+        while offset < len(pcm2):
+            if stop_event.is_set():
+                _log("playback stopped by client")
+                break
+            chunk = pcm2[offset : offset + frame]
+            raw = chunk.tobytes()
+            samples = [b - 256 if b > 127 else b for b in raw]
+            now = int(time.time() * 1e6)
+            stream = Stream()
+            stream.header = Header(message_id=frames_sent, timestamp_us=now, sn="")
+            stream.timestamp_us = now
+            stream.channels = 2
+            stream.sample_rate = int(sr)
+            stream.format = 2
+            stream.duration_ms = max(1, (len(chunk) // 2) * 1000 // sr)
+            stream.audio_data = samples
+            self._writer.write(stream)
+            frames_sent += 1
+            if frames_sent == 1:
+                deadline = time.time() + 1.0
+                while time.time() < deadline and not stop_event.is_set():
+                    self.readers = self._matched_readers()
+                    if self.readers:
+                        break
+                    time.sleep(0.05)
+                _log(f"audio writer readers={self.readers} topic={self._topic_name}")
+                hook = getattr(self, "_on_match", None)
+                if hook:
+                    try:
+                        hook(self.readers)
+                    except Exception:
+                        pass
+                if stop_event.is_set():
+                    _log("playback stopped by client")
+                    break
+                if not self.readers:
+                    shown = ", ".join(list(self._discovered.keys())[:12]) or "无"
+                    raise NoAudioSubscriber(
+                        f"机身未订阅音频话题 {self._topic_name}（类型 {self._type_name}）。发现: {shown}"
+                    )
+            offset += frame
+            time.sleep(0.02)
+        dur = time.time() - t0
+        _log(f"playback done frames={frames_sent} wall={dur:.1f}s readers={self.readers}")
+
+
 class ExampleMediaCliBackend(MediaBackend):
     """Spawn official example_media / test_media external_audio_playback <wav>."""
 
@@ -304,12 +626,14 @@ class ExampleMediaCliBackend(MediaBackend):
 
 
 class RobotMediaPlayer:
-    """Queue-less interruptable player for classroom MP3."""
+    """One clip at a time. A new page replaces the clip in progress."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._cv = threading.Condition()
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._gen = 0
+        self._pending: Optional[tuple] = None
         self._backend: Optional[MediaBackend] = None
         self._state = {
             "status": "idle",  # idle|playing|error
@@ -319,11 +643,22 @@ class RobotMediaPlayer:
             "media_ok": False,
             "last_ok": None,
             "ffmpeg": find_ffmpeg(),
+            "gen": 0,
+            "readers": None,
+            "topic": None,
+            "type_name": None,
+            "discovered": [],
         }
         self._pick_backend()
+        self._worker = threading.Thread(target=self._loop, daemon=True, name="robot-speak")
+        self._worker.start()
 
     def _pick_backend(self) -> None:
-        candidates: list[MediaBackend] = [MediaControlPyBackend(), ExampleMediaCliBackend()]
+        candidates: list[MediaBackend] = [
+            MediaControlPyBackend(),
+            CycloneAudioBackend(),
+            ExampleMediaCliBackend(),
+        ]
         for b in candidates:
             try:
                 if b.available():
@@ -338,8 +673,7 @@ class RobotMediaPlayer:
         self._state["backend"] = None
         self._state["media_ok"] = False
         self._state["error"] = (
-            "无 MediaController 后端。请在 EDU 机上安装 mediacontrol_py "
-            "(设 BUMI_SDK_BUILD)，或设置 BUMI_EXAMPLE_MEDIA 指向 example_media/test_media.py"
+            "无音频后端。需要 cyclonedds、mediacontrol_py，或 BUMI_EXAMPLE_MEDIA"
         )
         _log(self._state["error"], "WARN")
 
@@ -349,15 +683,123 @@ class RobotMediaPlayer:
             st["ffmpeg"] = find_ffmpeg()
             return st
 
+    def _write_state(self, gen: int, **fields: Any) -> bool:
+        with self._cv:
+            if self._gen != gen:
+                return False
+            with self._lock:
+                self._state["gen"] = gen
+                self._state.update(fields)
+        return True
+
     def stop(self) -> None:
-        self._stop.set()
-        t = self._thread
-        if t and t.is_alive():
-            t.join(timeout=3.0)
-        with self._lock:
-            if self._state["status"] == "playing":
-                self._state["status"] = "idle"
+        with self._cv:
+            self._gen += 1
+            self._pending = None
+            self._stop.set()
+            self._cv.notify_all()
         _log("stop requested")
+
+    def _loop(self) -> None:
+        while True:
+            with self._cv:
+                while self._pending is None:
+                    self._cv.wait()
+                gen, raw = self._pending
+                self._pending = None
+            if self._gen != gen:
+                continue
+            self._stop.clear()
+            if self._gen != gen:
+                continue
+            self._play_one(gen, raw)
+
+    def _play_one(self, gen: int, raw: bytes) -> None:
+        tmp_mp3 = None
+        tmp_wav = None
+        backend = self._backend
+        if backend is None:
+            self._write_state(gen, status="error", error="media backend unavailable", last_ok=False)
+            return
+        backend.readers = 0
+        try:
+            if not self._write_state(
+                gen,
+                status="playing",
+                bytes=len(raw),
+                error=None,
+                last_ok=None,
+                readers=None,
+            ):
+                return
+            fd, tmp_mp3 = tempfile.mkstemp(suffix=".mp3")
+            os.close(fd)
+            with open(tmp_mp3, "wb") as f:
+                f.write(raw)
+            fd2, tmp_wav = tempfile.mkstemp(suffix=".wav")
+            os.close(fd2)
+            _log(f"decode {len(raw)} bytes to wav")
+            mp3_to_wav_pcm16_2ch_16k(tmp_mp3, tmp_wav)
+            if self._gen != gen or self._stop.is_set():
+                self._write_state(gen, status="idle", last_ok=None)
+                return
+            backend.readers = 0
+
+            def _on_match(n: int, _gen: int = gen, _backend: MediaBackend = backend) -> None:
+                self._write_state(
+                    _gen,
+                    readers=n,
+                    topic=getattr(_backend, "_topic_name", None),
+                    type_name=getattr(_backend, "_type_name", None),
+                    discovered=list(getattr(_backend, "_discovered", {}) or []),
+                )
+
+            backend._on_match = _on_match  # type: ignore[attr-defined]
+            backend.prepare_classroom()
+            try:
+                backend.play_wav(tmp_wav, self._stop)
+            finally:
+                backend.restore_classroom()
+            readers = getattr(backend, "readers", None)
+            topic = getattr(backend, "_topic_name", None)
+            type_name = getattr(backend, "_type_name", None)
+            discovered = list(getattr(backend, "_discovered", {}) or [])
+            if self._gen != gen or self._stop.is_set():
+                self._write_state(
+                    gen,
+                    status="idle",
+                    last_ok=None,
+                    readers=readers,
+                    topic=topic,
+                    type_name=type_name,
+                    discovered=discovered,
+                )
+                return
+            self._write_state(
+                gen,
+                status="idle",
+                last_ok=True,
+                error=None,
+                readers=readers,
+                topic=topic,
+                type_name=type_name,
+                discovered=discovered,
+            )
+            _log("robot_speak OK")
+        except Exception as e:
+            if self._write_state(gen, status="error", error=str(e), last_ok=False,
+                                 readers=getattr(backend, "readers", 0),
+                                 topic=getattr(backend, "_topic_name", None),
+                                 type_name=getattr(backend, "_type_name", None),
+                                 discovered=list(getattr(backend, "_discovered", {}) or [])):
+                _log(f"robot_speak FAIL: {e}", "ERROR")
+        finally:
+            for p in (tmp_mp3, tmp_wav):
+                if p:
+                    try:
+                        os.unlink(p)
+                    except Exception:
+                        pass
 
     def play_mp3_bytes(self, raw: bytes) -> dict[str, Any]:
         if not raw or len(raw) < 64:
@@ -370,7 +812,6 @@ class RobotMediaPlayer:
             _log(err, "ERROR")
             return {"ok": False, "error": err}
 
-        # refresh backend each play (SDK may appear later)
         if not self._backend or not self._state.get("media_ok"):
             self._pick_backend()
         if not self._backend:
@@ -378,59 +819,40 @@ class RobotMediaPlayer:
             _log(err, "ERROR")
             return {"ok": False, "error": err, "media_ok": False}
 
-        self.stop()
-        self._stop = threading.Event()
-        stop_ev = self._stop
-
-        def _job() -> None:
-            tmp_mp3 = None
-            tmp_wav = None
-            backend = self._backend
-            assert backend is not None
-            try:
-                with self._lock:
-                    self._state["status"] = "playing"
-                    self._state["bytes"] = len(raw)
-                    self._state["error"] = None
-                    self._state["last_ok"] = None
-                fd, tmp_mp3 = tempfile.mkstemp(suffix=".mp3")
-                os.close(fd)
-                with open(tmp_mp3, "wb") as f:
-                    f.write(raw)
-                fd2, tmp_wav = tempfile.mkstemp(suffix=".wav")
-                os.close(fd2)
-                _log(f"decode {len(raw)} bytes → wav")
-                mp3_to_wav_pcm16_2ch_16k(tmp_mp3, tmp_wav)
-                if stop_ev.is_set():
-                    return
-                backend.prepare_classroom()
-                try:
-                    backend.play_wav(tmp_wav, stop_ev)
-                finally:
-                    backend.restore_classroom()
-                with self._lock:
-                    self._state["status"] = "idle"
-                    self._state["last_ok"] = True
-                _log("robot_speak OK")
-            except Exception as e:
-                with self._lock:
-                    self._state["status"] = "error"
-                    self._state["error"] = str(e)
-                    self._state["last_ok"] = False
-                _log(f"robot_speak FAIL: {e}", "ERROR")
-            finally:
-                for p in (tmp_mp3, tmp_wav):
-                    if p:
-                        try:
-                            os.unlink(p)
-                        except Exception:
-                            pass
-
-        self._thread = threading.Thread(target=_job, daemon=True, name="robot-speak")
-        self._thread.start()
+        with self._cv:
+            self._gen += 1
+            gen = self._gen
+            self._pending = (gen, raw)
+            self._stop.set()
+            self._cv.notify()
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            with self._cv:
+                current = self._gen
+            with self._lock:
+                st = dict(self._state)
+            base = {
+                "bytes": len(raw),
+                "backend": st.get("backend"),
+                "media_ok": True,
+                "topic": st.get("topic"),
+                "readers": st.get("readers"),
+            }
+            if current != gen:
+                return {"ok": False, "error": "已被下一条旁白替换", "replaced": True, **base}
+            readers_now = int(getattr(self._backend, "readers", 0) or 0)
+            if st.get("gen") == gen and readers_now:
+                base["readers"] = readers_now
+                base["topic"] = getattr(self._backend, "_topic_name", None)
+                return {"ok": True, "queued": True, **base}
+            if st.get("gen") == gen and st.get("status") == "error":
+                return {"ok": False, "error": st.get("error"), **base}
+            if st.get("gen") == gen and st.get("status") == "idle" and st.get("last_ok"):
+                return {"ok": True, "queued": True, **base}
+            time.sleep(0.05)
         return {
-            "ok": True,
-            "queued": True,
+            "ok": False,
+            "error": "等待机身音频订阅超时",
             "bytes": len(raw),
             "backend": self._state.get("backend"),
             "media_ok": True,
@@ -447,3 +869,11 @@ def get_player() -> RobotMediaPlayer:
         if _player is None:
             _player = RobotMediaPlayer()
         return _player
+
+
+def bind_domain_participant(dp) -> None:
+    """Reuse the control DomainParticipant so audio discovery sees the robot."""
+    player = get_player()
+    backend = player._backend
+    if isinstance(backend, CycloneAudioBackend):
+        backend.set_participant(dp)

@@ -101,7 +101,15 @@ def tq_log(msg: str, level: str = "INFO") -> None:
             except Exception:
                 pass
         extra = _extra
-    print(line, flush=True)
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+        safe = line.encode(enc, errors="replace").decode(enc, errors="replace")
+        try:
+            print(safe, flush=True)
+        except Exception:
+            pass
     if extra:
         try:
             extra(line)

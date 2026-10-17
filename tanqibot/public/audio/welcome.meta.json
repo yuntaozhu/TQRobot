@@ -1,0 +1,6 @@
+{
+  "status": "deprecated-bundled-song",
+  "note": "旧 welcome.mp3 为昆御府欢迎曲，M6 起 WelcomePlayer 改走豆包天才童声（synthesizeWelcome / generate_welcome_voice.py）。设置 DOUBAO_TTS_API_KEY 后可替换本目录 welcome.mp3。",
+  "engineTarget": "doubao-seed-tts-2.0",
+  "speakerTarget": "zh_male_tiancaitongsheng_uranus_bigtts"
+}

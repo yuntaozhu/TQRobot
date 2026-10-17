@@ -1,6 +1,6 @@
 {
   "name": "tanqibot",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "private": true,
   "description": "探奇课堂桌面端 — 连接小布米后再进舞台剧 / 课程",
   "author": "Tanqi",
@@ -11,7 +11,7 @@
     "start": "npx serve out -p 3000",
     "electron": "electron .",
     "electron:dev": "concurrently -k \"next dev -p 3000\" \"wait-on http://localhost:3000 && electron .\"",
-    "pack": "next build && electron-builder --win nsis --x64"
+    "pack": "node scripts/verify_pack_resources.mjs && next build && electron-builder --win nsis --x64"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

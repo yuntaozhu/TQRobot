@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
+import { CourseUiProvider } from "@/components/course-ui-context";
 import { RobotProvider } from "@/components/RobotProvider";
+import { ShellUiProvider } from "@/components/shell-ui-context";
 
 export const metadata: Metadata = {
   title: "tanqiBot",
@@ -13,7 +15,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="zh-CN">
       <body>
         <RobotProvider>
-          <AppShell>{children}</AppShell>
+          <CourseUiProvider>
+            <ShellUiProvider>
+              <AppShell>{children}</AppShell>
+            </ShellUiProvider>
+          </CourseUiProvider>
         </RobotProvider>
       </body>
     </html>

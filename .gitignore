@@ -54,3 +54,6 @@ Thumbs.db
 # Platform tools & local dumps
 platform-tools/
 pkg_index.txt
+
+# Official Bumi SDK clone used by the WSL media proxy (large binaries)
+third_party/

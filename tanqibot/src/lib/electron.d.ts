@@ -12,6 +12,8 @@ export type ClassroomConfig = {
   tanqiApi: string;
   deviceToken: string;
   ideogramApiKey: string;
+  /** Doubao seed-tts-2.0 API key — same voice as course MP3s. */
+  doubaoTtsApiKey?: string;
 };
 
 export type ClassroomPatch = Omit<Partial<ClassroomConfig>, "printer"> & {
@@ -123,6 +125,27 @@ export type TanqiApi = {
     stt_empty?: boolean;
     action?: { type?: string; prompt?: string } | null;
   }>;
+  /** M6: synthesize welcome MP3 with course Doubao voice (天才童声). */
+  synthesizeWelcome: (payload: {
+    text?: string;
+    force?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+    mp3Base64?: string;
+    cached?: boolean;
+    engine?: string;
+    speaker?: string;
+    text?: string;
+    bytes?: number;
+  }>;
+  setWindowFullscreen: (payload: {
+    fullscreen: boolean;
+  }) => Promise<{ ok: boolean; fullscreen?: boolean; error?: string }>;
+  getWindowFullscreen: () => Promise<{ ok: boolean; fullscreen?: boolean; error?: string }>;
+  onWindowFullscreen: (
+    handler: (data: { fullscreen?: boolean }) => void
+  ) => () => void;
 };
 
 type BumiStateLike = {

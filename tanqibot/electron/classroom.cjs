@@ -29,6 +29,8 @@ function defaultConfig() {
     tanqiApi: "https://tanqibot.up.railway.app",
     deviceToken: "tanqibot-pad",
     ideogramApiKey: BUILTIN_IDEOGRAM_KEY,
+    /** Optional Doubao seed-tts key (same as course voice). Env DOUBAO_TTS_API_KEY wins. */
+    doubaoTtsApiKey: "",
   };
 }
 

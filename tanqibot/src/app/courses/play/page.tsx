@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { CourseBackLink } from "@/components/course-back-link";
 import { TqCoursePlayer } from "@/components/TqCoursePlayer";
 import { COURSE_REQUIRE_STANDING } from "@/lib/flags";
 import { ModuleGuard } from "@/components/ModuleGuard";
@@ -23,12 +24,7 @@ function PlayInner() {
   }
   return (
     <div className="relative">
-      <Link
-        href="/courses/"
-        className="absolute top-3 left-3 z-30 rounded-full bg-black/50 px-3 py-1 text-sm font-bold text-white backdrop-blur"
-      >
-        ← 课程
-      </Link>
+      <CourseBackLink />
       <TqCoursePlayer book={book} lesson={lesson} />
     </div>
   );

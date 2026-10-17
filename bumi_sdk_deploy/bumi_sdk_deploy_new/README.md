@@ -1,0 +1,26 @@
+# noetix_sdk_bumi
+Noetix robot Bumi sdk.
+
+中文部署与运行指南：[Bumi 部署框架操作说明](操作说明.md)。
+
+### Prebuild environment
+* OS  (Ubuntu 22.04 LTS)  
+* CPU  (aarch64 or x86_64)   
+* Compiler  (gcc version 11.4.0) 
+
+### Environment Setup
+
+Before building or running the SDK, you can read the documentation linked here to ensure the following dependencies are installed:
+
+[Environment Setup](https://noetixrobotics.feishu.cn/docx/PP2BdXkSUoQ2VOxctJKcEdHanAg?from=from_copylink).
+
+### Build examples
+
+To build the examples inside this repository:
+
+```bash
+./build.sh
+```
+
+For more reference information, please go to [Bumi DDS_SDK](https://noetixrobotics.feishu.cn/docx/As2adPO27odPBfxQw1ucK6N4nNe).
+### Notice
