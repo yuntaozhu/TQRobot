@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "engine": "doubao-seed-tts-2.0",
+  "speaker": "zh_male_tiancaitongsheng_uranus_bigtts",
+  "speech_rate": -8,
+  "sample_rate": 24000,
+  "source": "course.json",
+  "title": "第9课 望远镜",
+  "generatedAt": "2026-09-30T11:52:04+08:00",
+  "pages": [
+    {
+      "index": 0,
+      "textHash": "faf286553ddeec4c",
+      "segments": [
+        {
+          "file": "resource/voice/p00_s0.mp3",
+          "text": "小朋友们好，今天的机器人课程是望远镜。",
+          "chars": 19
+        },
+        {
+          "file": "resource/voice/p00_s1.mp3",
+          "text": "请观察望远镜。",
+          "chars": 7
+        },
+        {
+          "file": "resource/voice/p00_s2.mp3",
+          "text": "它是什么样子的？",
+          "chars": 8
+        },
+        {
+          "file": "resource/voice/p00_s3.mp3",
+          "text": "生活中可以在哪里见到或用到它？",
+          "chars": 15
+        },
+        {
+          "file": "resource/voice/p00_s4.mp3",
+          "text": "今天我们会观察望远镜，找出它的重要部分，再用积木完成搭建。",
+          "chars": 29
+        },
+        {
+          "file": "resource/voice/p00_s5.mp3",
+          "text": "你觉得搭建时最需要注意哪里？",
+          "chars": 14
+        },
+        {
+          "file": "resource/voice/p00_s6.mp3",
+          "text": "先说说自己的想法。",
+          "chars": 9
+        },
+        {
+          "file": "resource/voice/p00_s7.mp3",
+          "text": "现在请打开宝箱，把盖子平放好，给作品留出搭建的位置。",
+          "chars": 26
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "textHash": "ff39e66154c902cf",
+      "segments": [
+        {
+          "file": "resource/voice/p01_s0.mp3",
+          "text": "请看零件图，一类一类地寻找。",
+          "chars": 14
+        },
+        {
+          "file": "resource/voice/p01_s1.mp3",
+          "text": "相同的零件放在一起，数量请老师帮助核对。",
+          "chars": 20
+        },
+        {
+          "file": "resource/voice/p01_s2.mp3",
+          "text": "注意比较零件的长短、形状和连接孔。",
+          "chars": 17
+        },
+        {
+          "file": "resource/voice/p01_s3.mp3",
+          "text": "拿不准时，举手请老师帮助。",
+          "chars": 13
+        },
+        {
+          "file": "resource/voice/p01_s4.mp3",
+          "text": "请再检查一遍。",
+          "chars": 7
+        },
+        {
+          "file": "resource/voice/p01_s5.mp3",
+          "text": "找齐以后把宝箱放好，眼睛看向前面。",
+          "chars": 17
+        },
+        {
+          "file": "resource/voice/p01_s6.mp3",
+          "text": "接下来观看望远镜的完整搭建视频。",
+          "chars": 16
+        },
+        {
+          "file": "resource/voice/p01_s7.mp3",
+          "text": "视频播放时不能暂停，请先看清连接位置，再跟着尝试。",
+          "chars": 25
+        },
+        {
+          "file": "resource/voice/p01_s8.mp3",
+          "text": "没跟上的步骤不用着急，视频结束后会留出搭建时间，老师也会巡回帮助。",
+          "chars": 33
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "textHash": "27ad589c75fedc2e",
+      "segments": [
+        {
+          "file": "resource/voice/p02.mp3",
+          "text": "请看大屏幕，我们一起学习望远镜。",
+          "chars": 16
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "textHash": "727557a54de3334c",
+      "segments": [
+        {
+          "file": "resource/voice/p03_s0.mp3",
+          "text": "视频看完了，现在请继续完成望远镜。",
+          "chars": 17
+        },
+        {
+          "file": "resource/voice/p03_s1.mp3",
+          "text": "重点检查作品各部分的连接方法。",
+          "chars": 15
+        },
+        {
+          "file": "resource/voice/p03_s2.mp3",
+          "text": "已经完成的小朋友，请轻轻检查有没有松动的零件。",
+          "chars": 23
+        },
+        {
+          "file": "resource/voice/p03_s3.mp3",
+          "text": "请和老师一起检查作品。",
+          "chars": 11
+        },
+        {
+          "file": "resource/voice/p03_s4.mp3",
+          "text": "操作时轻拿轻放，活动部件卡住就停手，请老师帮助。",
+          "chars": 24
+        },
+        {
+          "file": "resource/voice/p03_s5.mp3",
+          "text": "看一看自己的作品，找出作品各部分的连接方法。",
+          "chars": 22
+        },
+        {
+          "file": "resource/voice/p03_s6.mp3",
+          "text": "可以指给旁边的小朋友看。",
+          "chars": 12
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "textHash": "c0a5b4351a2ad145",
+      "segments": [
+        {
+          "file": "resource/voice/p04_s0.mp3",
+          "text": "接下来进行创意改装。",
+          "chars": 10
+        },
+        {
+          "file": "resource/voice/p04_s1.mp3",
+          "text": "请听老师介绍规则，小组轮流操作。",
+          "chars": 16
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "textHash": "1978cb2bdacd964c",
+      "segments": [
+        {
+          "file": "resource/voice/p05_s0.mp3",
+          "text": "你可以调整一个小地方，也可以用作品完成老师安排的任务。",
+          "chars": 27
+        },
+        {
+          "file": "resource/voice/p05_s1.mp3",
+          "text": "改动后要再检查作品是否稳固。",
+          "chars": 14
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "textHash": "06142d14e0f315e2",
+      "segments": [
+        {
+          "file": "resource/voice/p06.mp3",
+          "text": "活动结束，请把作品放稳，说一说你观察到了什么。",
+          "chars": 23
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "textHash": "a644a2b37a634ca3",
+      "segments": [
+        {
+          "file": "resource/voice/p07_s0.mp3",
+          "text": "现在请两位小朋友分享自己的作品。",
+          "chars": 16
+        },
+        {
+          "file": "resource/voice/p07_s1.mp3",
+          "text": "其他小朋友认真听。",
+          "chars": 9
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "textHash": "8de21835464785f8",
+      "segments": [
+        {
+          "file": "resource/voice/p08.mp3",
+          "text": "请一位小朋友 请你介绍望远镜的重要部分，再说说它是怎样活动或使用的。",
+          "chars": 34
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "textHash": "948f462da6baf4ea",
+      "segments": [
+        {
+          "file": "resource/voice/p09.mp3",
+          "text": "谢谢你的介绍，我们给这位小朋友鼓鼓掌。",
+          "chars": 19
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "textHash": "f5ed2fbe3cf62f04",
+      "segments": [
+        {
+          "file": "resource/voice/p10.mp3",
+          "text": "请一位小朋友 请你说说搭建时遇到了什么问题，你是怎样解决的。",
+          "chars": 30
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "textHash": "3328118a95a2b1d3",
+      "segments": [
+        {
+          "file": "resource/voice/p11.mp3",
+          "text": "认真观察、耐心搭建、愿意分享，都值得鼓励。",
+          "chars": 21
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "textHash": "f81b83a40d2782af",
+      "segments": [
+        {
+          "file": "resource/voice/p12_s0.mp3",
+          "text": "现在让作品停下来、放稳。",
+          "chars": 12
+        },
+        {
+          "file": "resource/voice/p12_s1.mp3",
+          "text": "请看老师示范拆卸顺序，再轻轻拆开。",
+          "chars": 17
+        },
+        {
+          "file": "resource/voice/p12_s2.mp3",
+          "text": "小零件先放在盒盖里，相同零件放在一起。",
+          "chars": 19
+        },
+        {
+          "file": "resource/voice/p12_s3.mp3",
+          "text": "拆不动就请老师帮助。",
+          "chars": 10
+        },
+        {
+          "file": "resource/voice/p12_s4.mp3",
+          "text": "请检查桌面、椅子旁边和地面。",
+          "chars": 14
+        },
+        {
+          "file": "resource/voice/p12_s5.mp3",
+          "text": "核对好数量，再把宝箱放回指定位置。",
+          "chars": 17
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "textHash": "3df5a4e07b6f0f11",
+      "segments": [
+        {
+          "file": "resource/voice/p13.mp3",
+          "text": "今天我们搭建了什么作品？",
+          "chars": 12
+        }
+      ],
+      "success": {
+        "file": "resource/voice/p13_success.mp3",
+        "text": "答对啦，你听课真认真！",
+        "textHash": "ff50ca5419697567"
+      },
+      "fail": {
+        "file": "resource/voice/p13_fail.mp3",
+        "text": "不对哦，再想一想，我们今天搭的是望远镜。",
+        "textHash": "c20c641f054e884e"
+      }
+    },
+    {
+      "index": 14,
+      "textHash": "77d62a1c195fce0d",
+      "segments": [
+        {
+          "file": "resource/voice/p14_s0.mp3",
+          "text": "请说出望远镜的一个重要部分，或者一种连接方法。",
+          "chars": 23
+        },
+        {
+          "file": "resource/voice/p14_s1.mp3",
+          "text": "今天我们完成了望远镜，还观察了作品各部分的连接方法。",
+          "chars": 26
+        },
+        {
+          "file": "resource/voice/p14_s2.mp3",
+          "text": "回家后，请向爸爸妈妈介绍望远镜，说一说你今天发现了什么。",
+          "chars": 28
+        },
+        {
+          "file": "resource/voice/p14_s3.mp3",
+          "text": "今天的机器人课程结束了。",
+          "chars": 12
+        },
+        {
+          "file": "resource/voice/p14_s4.mp3",
+          "text": "小朋友们，再见！",
+          "chars": 8
+        }
+      ]
+    }
+  ]
+}

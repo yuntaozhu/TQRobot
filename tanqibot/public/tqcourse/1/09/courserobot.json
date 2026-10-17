@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "robot": "bumi",
+  "book": "1",
+  "title": "第9课 望远镜",
+  "category": "第1册",
+  "description": "探奇 Bumi 互动课件：第9课 望远镜",
+  "coverPath": "resource/作品图.png",
+  "workName": "望远镜",
+  "pages": [
+    {
+      "type": "讲解页",
+      "text": "小朋友们好，今天的机器人课程是望远镜。 请观察望远镜。它是什么样子的？生活中可以在哪里见到或用到它？ 今天我们会观察望远镜，找出它的重要部分，再用积木完成搭建。 你觉得搭建时最需要注意哪里？先说说自己的想法。 现在请打开宝箱，把盖子平放好，给作品留出搭建的位置。",
+      "wait": true,
+      "duration": 10000,
+      "image": "resource/导入.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "swing"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "请看零件图，一类一类地寻找。相同的零件放在一起，数量请老师帮助核对。 注意比较零件的长短、形状和连接孔。拿不准时，举手请老师帮助。 请再检查一遍。找齐以后把宝箱放好，眼睛看向前面。 接下来观看望远镜的完整搭建视频。视频播放时不能暂停，请先看清连接位置，再跟着尝试。 没跟上的步骤不用着急，视频结束后会留出搭建时间，老师也会巡回帮助。",
+      "wait": true,
+      "duration": 230000,
+      "image": "resource/零件.png",
+      "bumi": {
+        "ver": 0.3,
+        "onComplete": "swing"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "请看大屏幕，我们一起学习望远镜。",
+      "wait": true,
+      "duration": 0,
+      "image": "resource/搭建.mp4",
+      "bumi": {
+        "ver": 0.3
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "视频看完了，现在请继续完成望远镜。重点检查作品各部分的连接方法。已经完成的小朋友，请轻轻检查有没有松动的零件。 请和老师一起检查作品。操作时轻拿轻放，活动部件卡住就停手，请老师帮助。 看一看自己的作品，找出作品各部分的连接方法。可以指给旁边的小朋友看。",
+      "wait": true,
+      "duration": 628000,
+      "image": "resource/作品图.png",
+      "bumi": {
+        "ver": 0.3,
+        "onComplete": "swing"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "接下来进行创意改装。请听老师介绍规则，小组轮流操作。",
+      "wait": true,
+      "duration": 20000,
+      "image": "resource/延续.png",
+      "bumi": {
+        "ver": 0.3
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "你可以调整一个小地方，也可以用作品完成老师安排的任务。改动后要再检查作品是否稳固。",
+      "wait": true,
+      "duration": 8000,
+      "image": "resource/改装.png",
+      "bumi": {
+        "ver": 0.3
+      },
+      "audio": "resource/改装音乐.mp3"
+    },
+    {
+      "type": "讲解页",
+      "text": "活动结束，请把作品放稳，说一说你观察到了什么。",
+      "wait": true,
+      "duration": 20000,
+      "image": "resource/作品图.png",
+      "bumi": {
+        "ver": 0.3
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "现在请两位小朋友分享自己的作品。其他小朋友认真听。",
+      "wait": true,
+      "duration": 8000,
+      "image": "resource/分享.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "cheer"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "请一位小朋友 请你介绍望远镜的重要部分，再说说它是怎样活动或使用的。",
+      "wait": true,
+      "duration": 25000,
+      "image": "resource/分享.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "cheer"
+      },
+      "audio": "resource/掌声.mp3"
+    },
+    {
+      "type": "讲解页",
+      "text": "谢谢你的介绍，我们给这位小朋友鼓鼓掌。",
+      "wait": true,
+      "duration": 8000,
+      "image": "resource/分享.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "cheer"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "请一位小朋友 请你说说搭建时遇到了什么问题，你是怎样解决的。",
+      "wait": true,
+      "duration": 25000,
+      "image": "resource/分享.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "cheer"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "认真观察、耐心搭建、愿意分享，都值得鼓励。",
+      "wait": true,
+      "duration": 8000,
+      "image": "resource/点赞.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "cheer"
+      }
+    },
+    {
+      "type": "讲解页",
+      "text": "现在让作品停下来、放稳。请看老师示范拆卸顺序，再轻轻拆开。 小零件先放在盒盖里，相同零件放在一起。拆不动就请老师帮助。 请检查桌面、椅子旁边和地面。核对好数量，再把宝箱放回指定位置。",
+      "wait": true,
+      "duration": 20000,
+      "image": "resource/整理零件.png",
+      "bumi": {
+        "ver": 0.3
+      },
+      "audio": "resource/收零件.mp3"
+    },
+    {
+      "type": "互动题页",
+      "text": "今天我们搭建了什么作品？",
+      "wait": true,
+      "duration": 10000,
+      "image": "resource/作品图.png",
+      "question": "今天我们搭建了什么作品？",
+      "options": [
+        "望远镜",
+        "小房子",
+        "大风车",
+        "小汽车"
+      ],
+      "correct": 0,
+      "successText": "答对啦，你听课真认真！",
+      "failText": "不对哦，再想一想，我们今天搭的是望远镜。",
+      "bumi": {
+        "onEnter": "swing",
+        "ver": 0.3
+      },
+      "bumiOnCorrect": "cheer",
+      "bumiOnWrong": "tear"
+    },
+    {
+      "type": "讲解页",
+      "text": "请说出望远镜的一个重要部分，或者一种连接方法。 今天我们完成了望远镜，还观察了作品各部分的连接方法。 回家后，请向爸爸妈妈介绍望远镜，说一说你今天发现了什么。 今天的机器人课程结束了。小朋友们，再见！",
+      "wait": true,
+      "duration": 10000,
+      "image": "resource/作品图.png",
+      "bumi": {
+        "ver": 0.3,
+        "onEnter": "swing"
+      }
+    }
+  ]
+}

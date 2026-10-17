@@ -36,6 +36,32 @@ SUBNET = "192.168.55."
 # VONETS gateway / Bumi / net / broadcast — never a PC NIC
 _RESERVED = {ROBOT_IP, "192.168.55.254", "192.168.55.0", "192.168.55.255"}
 
+# File logger: prefer C:\course\logs on Pad
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+try:
+    from tq_logger import init_logger, tq_log, log_path as tq_log_path, log_dir as tq_log_dir
+except Exception:
+    def init_logger(*_a, **_k):
+        return None
+
+    def tq_log(msg, level="INFO"):
+        print(f"[{level}] {msg}", flush=True)
+
+    def tq_log_path():
+        return None
+
+    def tq_log_dir():
+        return None
+
+try:
+    from bumi_media import get_player as get_robot_media_player
+except Exception as _media_import_err:
+    get_robot_media_player = None  # type: ignore
+    _MEDIA_IMPORT_ERR = _media_import_err
+else:
+    _MEDIA_IMPORT_ERR = None
+
 
 def _nic_ipv4s():
     """IPv4 addresses assigned to this machine (not gateway lines from ipconfig)."""
@@ -607,6 +633,213 @@ def api_actions():
 
 # System actions ignore joystick; non-zero axes previously blocked SWITCH.
 ZERO_AXES = {5, 6, 8, 17}  # start, switch, saveteach, default
+
+
+# ── Classroom TTS playback (Pad → Vonets → this host speakers / near Bumi) ──
+_speak_lock = threading.Lock()
+_speak_proc = None  # type: ignore
+_speak_thread = None
+
+
+def _stop_speak_locked():
+    global _speak_proc
+    if _speak_proc is not None:
+        try:
+            _speak_proc.terminate()
+        except Exception:
+            pass
+        try:
+            _speak_proc.kill()
+        except Exception:
+            pass
+        _speak_proc = None
+
+
+def _play_mp3_file(path: str) -> tuple[bool, str]:
+    """Play mp3 on this host (PC/phone near robot). Returns (ok, how)."""
+    global _speak_proc
+    # 1) ffplay (ffmpeg)
+    for bin_name in ("ffplay", "ffplay.exe"):
+        try:
+            _speak_proc = subprocess.Popen(
+                [bin_name, "-nodisp", "-autoexit", "-loglevel", "quiet", path],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            _speak_proc.wait()
+            _speak_proc = None
+            return True, "ffplay"
+        except FileNotFoundError:
+            continue
+        except Exception as e:
+            _speak_proc = None
+            return False, f"ffplay: {e}"
+
+    # 2) Termux media player (Android phone master)
+    try:
+        r = subprocess.run(
+            ["termux-media-player", "play", path],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        if r.returncode == 0:
+            return True, "termux-media-player"
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        return False, f"termux: {e}"
+
+    # 3) Windows: PowerShell + NAudio-less fallback via wmplayer / start
+    if sys.platform == "win32":
+        try:
+            ps = (
+                f"$p = New-Object -ComObject WMPlayer.OCX.7; "
+                f"$m = $p.newMedia('{path.replace(chr(39), chr(39)+chr(39))}'); "
+                f"$p.currentPlaylist.clear(); $p.currentPlaylist.appendItem($m); "
+                f"$p.controls.play(); "
+                f"while ($p.playState -eq 3) {{ Start-Sleep -Milliseconds 200 }}; "
+                f"$p.close()"
+            )
+            _speak_proc = subprocess.Popen(
+                ["powershell", "-NoProfile", "-Command", ps],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            _speak_proc.wait()
+            _speak_proc = None
+            return True, "wmplayer"
+        except Exception as e:
+            _speak_proc = None
+            return False, f"wmplayer: {e}"
+
+    return False, "no player (install ffmpeg ffplay or use Termux)"
+
+
+@app.route("/api/speak", methods=["POST", "OPTIONS"])
+def api_speak():
+    """Play classroom narration on the Bumi host (near robot).
+
+    JSON body:
+      { \"mp3_base64\": \"...\", \"stop\": true }
+    """
+    if request.method == "OPTIONS":
+        return ("", 204)
+    data = request.get_json(silent=True) or {}
+    if data.get("stop"):
+        with _speak_lock:
+            _stop_speak_locked()
+        if bumi:
+            bumi._add_log("🔊 speak stop")
+        tq_log("host speak stop")
+        return jsonify({"ok": True, "stopped": True})
+
+    b64 = data.get("mp3_base64") or data.get("audio_base64") or ""
+    if not b64:
+        return jsonify({"ok": False, "error": "missing mp3_base64"}), 400
+
+    import base64
+    import tempfile
+
+    try:
+        raw = base64.b64decode(b64)
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"bad base64: {e}"}), 400
+    if len(raw) < 64:
+        return jsonify({"ok": False, "error": "audio too small"}), 400
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3")
+    tmp.write(raw)
+    tmp.close()
+    path = tmp.name
+
+    def _job():
+        with _speak_lock:
+            _stop_speak_locked()
+            ok, how = _play_mp3_file(path)
+        try:
+            os.unlink(path)
+        except Exception:
+            pass
+        msg = f"🔊 speak {'OK' if ok else 'FAIL'} via {how} ({len(raw)} bytes)"
+        if bumi:
+            bumi._add_log(msg)
+        tq_log(msg)
+
+    # Don't block HTTP for long audio; fire thread and return accepted
+    t = threading.Thread(target=_job, daemon=True)
+    t.start()
+    if bumi:
+        bumi._add_log(f"🔊 speak queued {len(raw)} bytes")
+    tq_log(f"host speak queued {len(raw)} bytes")
+    return jsonify({"ok": True, "queued": True, "bytes": len(raw)})
+
+
+@app.route("/api/robot_speak", methods=["POST", "OPTIONS"])
+def api_robot_speak():
+    """Play course MP3 on Bumi robot speakers via MediaController (EDU).
+
+    JSON: { \"mp3_base64\": \"...\" } or { \"stop\": true }
+    """
+    if request.method == "OPTIONS":
+        return ("", 204)
+    data = request.get_json(silent=True) or {}
+
+    if get_robot_media_player is None:
+        err = f"bumi_media import failed: {_MEDIA_IMPORT_ERR}"
+        tq_log(err, "ERROR")
+        return jsonify({"ok": False, "error": err, "media_ok": False}), 503
+
+    player = get_robot_media_player()
+
+    if data.get("stop"):
+        player.stop()
+        if bumi:
+            bumi._add_log("🔊 robot_speak stop")
+        tq_log("robot_speak stop")
+        return jsonify({"ok": True, "stopped": True})
+
+    b64 = data.get("mp3_base64") or data.get("audio_base64") or ""
+    if not b64:
+        return jsonify({"ok": False, "error": "missing mp3_base64"}), 400
+
+    import base64
+
+    try:
+        raw = base64.b64decode(b64)
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"bad base64: {e}"}), 400
+
+    result = player.play_mp3_bytes(raw)
+    if bumi:
+        bumi._add_log(
+            f"🔊 robot_speak {'queued' if result.get('ok') else 'FAIL'} "
+            f"bytes={result.get('bytes', len(raw))} backend={result.get('backend')} "
+            f"err={result.get('error')}"
+        )
+    tq_log(
+        f"robot_speak api ok={result.get('ok')} bytes={len(raw)} "
+        f"backend={result.get('backend')} err={result.get('error')}"
+    )
+    status = 200 if result.get("ok") else 503
+    return jsonify(result), status
+
+
+@app.route("/api/robot_speak/status", methods=["GET"])
+def api_robot_speak_status():
+    if get_robot_media_player is None:
+        return jsonify({
+            "ok": False,
+            "media_ok": False,
+            "error": f"bumi_media import failed: {_MEDIA_IMPORT_ERR}",
+            "log_path": tq_log_path(),
+            "log_dir": tq_log_dir(),
+        })
+    st = get_robot_media_player().status()
+    st["ok"] = True
+    st["log_path"] = tq_log_path()
+    st["log_dir"] = tq_log_dir()
+    return jsonify(st)
 
 
 @app.route("/api/cmd", methods=["POST"])
@@ -1275,15 +1508,33 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     log = logging.getLogger("bumi_server")
 
+    file_log = init_logger(
+        "bumiserver",
+        prefer_dir=r"C:\course\logs" if sys.platform == "win32" else None,
+        extra=lambda line: log.info(line) if False else None,
+    )
+    tq_log(f"BumiServer boot file_log={file_log} LOG_FILE={LOG_FILE} frozen={_is_frozen()}")
+    if get_robot_media_player:
+        try:
+            st = get_robot_media_player().status()
+            tq_log(f"robot_media status={st}")
+        except Exception as e:
+            tq_log(f"robot_media probe fail: {e}", "WARN")
+    else:
+        tq_log(f"robot_media unavailable: {_MEDIA_IMPORT_ERR}", "WARN")
+
     # Windows + Flask 默认 SO_REUSEADDR，第二个实例也能绑 9550，浏览器却打到旧进程。
     if _port_occupied(args.port):
         hint = _existing_server_hint(args.port)
         log.error(f"Port {args.port} already in use — {hint}")
         log.error("关掉所有 BumiServer 黑窗口，只开一个，然后刷新浏览器")
+        tq_log(f"port {args.port} in use — {hint}", "ERROR")
         sys.exit(2)
 
     log.info(f"Log file: {LOG_FILE}")
+    log.info(f"TQ file log: {file_log}")
     log.info("Diag: http://127.0.0.1:9550/api/diag")
+    log.info("Robot speak: POST /api/robot_speak  status GET /api/robot_speak/status")
     log.info(
         f"ControlCmd profile={'legacy-2axis' if cmd_axes_len()==2 else 'sdk-3.1.0-3axis'} "
         f"BUMI_CMD_AXES={os.environ.get('BUMI_CMD_AXES', '3')}"

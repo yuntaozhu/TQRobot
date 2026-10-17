@@ -72,3 +72,131 @@ export async function bumiCmd(
 export function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/** Send MP3 bytes to BumiServer host so speakers near the robot play narration. */
+export async function bumiSpeakMp3(mp3Base64: string): Promise<{ ok: boolean; error?: string }> {
+  const body = { mp3_base64: mp3Base64 };
+  const proxied = await viaElectron("/api/speak", { method: "POST", body, timeoutMs: 20000 });
+  if (proxied) {
+    if (!proxied.ok) return { ok: false, error: proxied.data?.error || proxied.error || "speak failed" };
+    return { ok: true };
+  }
+  try {
+    const r = await fetch(`${BUMI_URL}/api/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: data.error || `HTTP ${r.status}` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function bumiSpeakStop(): Promise<void> {
+  const body = { stop: true };
+  const proxied = await viaElectron("/api/speak", { method: "POST", body, timeoutMs: 3000 });
+  if (proxied) return;
+  try {
+    await fetch(`${BUMI_URL}/api/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export type RobotSpeakResult = {
+  ok: boolean;
+  queued?: boolean;
+  bytes?: number;
+  backend?: string | null;
+  media_ok?: boolean;
+  error?: string;
+};
+
+/** Push MP3 to robot speakers via MediaController (EDU) — /api/robot_speak */
+export async function bumiRobotSpeakMp3(mp3Base64: string): Promise<RobotSpeakResult> {
+  const body = { mp3_base64: mp3Base64 };
+  const proxied = await viaElectron("/api/robot_speak", { method: "POST", body, timeoutMs: 60000 });
+  if (proxied) {
+    if (!proxied.ok) {
+      return {
+        ok: false,
+        error: proxied.data?.error || proxied.error || "robot_speak failed",
+        media_ok: proxied.data?.media_ok,
+        backend: proxied.data?.backend,
+      };
+    }
+    return {
+      ok: true,
+      queued: true,
+      bytes: proxied.data?.bytes,
+      backend: proxied.data?.backend,
+      media_ok: proxied.data?.media_ok ?? true,
+    };
+  }
+  try {
+    const r = await fetch(`${BUMI_URL}/api/robot_speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60000),
+    });
+    const data = (await r.json().catch(() => ({}))) as RobotSpeakResult;
+    if (!r.ok) return { ok: false, error: data.error || `HTTP ${r.status}`, media_ok: data.media_ok };
+    return { ok: true, queued: true, bytes: data.bytes, backend: data.backend, media_ok: data.media_ok };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function bumiRobotSpeakStop(): Promise<void> {
+  const body = { stop: true };
+  const proxied = await viaElectron("/api/robot_speak", { method: "POST", body, timeoutMs: 5000 });
+  if (proxied) return;
+  try {
+    await fetch(`${BUMI_URL}/api/robot_speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function bumiRobotSpeakStatus(): Promise<Record<string, unknown> | null> {
+  const proxied = await viaElectron("/api/robot_speak/status", { timeoutMs: 4000 });
+  if (proxied) return (proxied.data as Record<string, unknown>) || null;
+  try {
+    const r = await fetch(`${BUMI_URL}/api/robot_speak/status`, {
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    if (!r.ok) return null;
+    return r.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function urlToBase64(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`fetch audio ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}

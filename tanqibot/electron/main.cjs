@@ -4,11 +4,14 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const http = require("http");
 const classroom = require("./classroom.cjs");
+const courseRoot = require("./courseRoot.cjs");
+const tqLog = require("./tqLog.cjs");
 
 let mainWindow = null;
 let child = null;
 let spawnedByUs = false;
 const procLogs = [];
+let courseServerInfo = { port: 0, root: courseRoot.courseRoot() };
 
 function isDev() {
   return !app.isPackaged;
@@ -19,6 +22,9 @@ function pushLog(line) {
   if (!text) return;
   for (const row of text.split("\n")) {
     procLogs.push(row);
+    try {
+      tqLog.append("bumi", row);
+    } catch (_) {}
   }
   if (procLogs.length > 200) procLogs.splice(0, procLogs.length - 200);
 }
@@ -261,6 +267,13 @@ function startUiServer() {
 }
 
 async function createWindow() {
+  try {
+    courseServerInfo = await courseRoot.startCourseServer();
+    pushLog(`Course root ${courseServerInfo.root} on :${courseServerInfo.port}`);
+  } catch (e) {
+    pushLog(`Course server failed: ${e && e.message ? e.message : e}`);
+  }
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -305,9 +318,34 @@ if (!gotLock) {
   }
 
   app.whenReady().then(() => {
+    const logInfo = tqLog.init(app.getPath("userData"));
+    pushLog(`TQ file log ${logInfo.file}`);
+
     ipcMain.handle("tanqi:connectBumi", connectBumi);
     ipcMain.handle("tanqi:bumiFetch", (_e, payload) => bumiFetch(payload));
     ipcMain.handle("tanqi:procLogs", () => procLogs.slice(-40));
+    ipcMain.handle("tanqi:appendLog", (_e, payload) => {
+      const tag = (payload && payload.tag) || "ui";
+      const message = (payload && payload.message) || "";
+      return tqLog.append(tag, message);
+    });
+    ipcMain.handle("tanqi:logInfo", () => tqLog.info());
+    ipcMain.handle("tanqi:courseInfo", () => {
+      const preferDisk = courseRoot.shouldPreferDiskCourse(app.isPackaged);
+      const catalog = courseRoot.listCatalog();
+      const li = tqLog.info();
+      return {
+        ok: true,
+        root: courseServerInfo.root || courseRoot.courseRoot(),
+        baseUrl: courseServerInfo.port ? `http://127.0.0.1:${courseServerInfo.port}` : "",
+        preferDisk,
+        isPackaged: app.isPackaged,
+        catalog,
+        logDir: li.dir,
+        logFile: li.file,
+      };
+    });
+    ipcMain.handle("tanqi:listCourses", () => courseRoot.listCatalog());
     ipcMain.handle("tanqi:getClassroom", () => ({ ok: true, config: classroom.loadConfig() }));
     ipcMain.handle("tanqi:saveClassroom", (_e, partial) => {
       try {

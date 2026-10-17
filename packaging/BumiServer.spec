@@ -12,6 +12,8 @@ LIBS = os.path.join(CONDA, "Lib", "site-packages", "cyclonedds.libs")
 datas = [
     (os.path.join(ROOT, "scripts", "courseware.html"), "."),
     (os.path.join(ROOT, "scripts", "courseware_bridge.js"), "."),
+    (os.path.join(ROOT, "scripts", "bumi_media.py"), "."),
+    (os.path.join(ROOT, "scripts", "tq_logger.py"), "."),
     (os.path.join(ROOT, "bumi_control"), "bumi_control"),
 ]
 if os.path.isdir(LIBS):
@@ -35,6 +37,8 @@ hiddenimports = [
     "bumi_control",
     "bumi_control.types",
     "bumi_control.controller",
+    "bumi_media",
+    "tq_logger",
 ]
 for pkg in ("cyclonedds", "flask"):
     d, b, h = collect_all(pkg)

@@ -13,7 +13,7 @@ const TABS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
-  const { serverUp, state, emergencyStop, connecting } = useRobot();
+  const { serverUp, state, emergencyStop, connecting, connect } = useRobot();
   const mode = state?.mode ?? -1;
   const connected = Boolean(state?.connected || (mode >= 0 && (state?.frames ?? 0) > 0));
   const live = serverUp && connected;
@@ -25,17 +25,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-[11px] font-semibold tracking-[0.28em] text-cyan-300/80">TANQIBOT</p>
           <h1 className="truncate text-lg font-black">探奇课堂</h1>
         </div>
-        <div
-          className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
-            live
-              ? "bg-cyan-400/15 text-cyan-200"
-              : connecting
-                ? "bg-amber-400/15 text-amber-200"
-                : "bg-white/5 text-slate-400"
-          }`}
-        >
-          {live ? "小布米在线" : connecting ? "连接中" : "待连接"}
-        </div>
+        {live ? (
+          <div className="rounded-full bg-cyan-400/15 px-3 py-1.5 text-sm font-semibold text-cyan-200">
+            小布米在线
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={connecting}
+            onClick={() => void connect()}
+            className={`min-h-12 rounded-2xl px-5 text-base font-black ${
+              connecting
+                ? "bg-amber-400/20 text-amber-100"
+                : "bg-cyan-400 text-[#042028] shadow-[0_0_24px_rgba(0,229,255,0.35)]"
+            }`}
+          >
+            {connecting ? "连接中…" : "连接小布米"}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void emergencyStop()}

@@ -40,6 +40,22 @@ export function ConfigDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
+      {!live && (
+        <section className="rounded-[28px] border-2 border-cyan-300/50 bg-cyan-400/10 p-5 shadow-[0_0_40px_rgba(0,229,255,0.15)]">
+          <p className="text-sm font-semibold text-cyan-200">尚未连接小布米</p>
+          <p className="mt-1 text-xl font-black">先连 VONETS，再点下方大按钮启动 BumiServer</p>
+          <button
+            type="button"
+            disabled={connecting}
+            onClick={() => void connect()}
+            className="mt-4 flex min-h-16 w-full items-center justify-center rounded-[22px] bg-cyan-400 text-xl font-black text-[#042028] disabled:opacity-60"
+          >
+            {connecting ? "正在连接小布米…" : "连接小布米"}
+          </button>
+          {connectError && <p className="mt-3 text-sm font-medium text-rose-300">{connectError}</p>}
+        </section>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
         <section className="relative overflow-hidden rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5 shadow-[inset_0_0_60px_rgba(0,229,255,0.06)]">
           <div className="mb-4 flex items-start justify-between gap-3">
@@ -89,13 +105,21 @@ export function ConfigDashboard() {
         <section className="rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5">
           <p className="text-sm text-slate-400">快速控制</p>
           <p className="text-xl font-black">点大按钮即可，适合 PAD</p>
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4">
+            <ActionTile
+              title={live ? "已连接 · 重新连接" : connecting ? "连接中…" : "连接小布米"}
+              hint="WiFi 须在 VONETS · 启动 BumiServer"
+              onClick={() => void connect()}
+              disabled={connecting}
+              accent
+            />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3">
             <ActionTile
               title="起身"
               hint="确认场地后站立"
               onClick={() => setStandOpen(true)}
               disabled={!!busy || mode === 26}
-              accent
             />
             <ActionTile
               title="准备"
@@ -103,19 +127,17 @@ export function ConfigDashboard() {
               onClick={() => void send("switch", { ver: 0, hor: 0 })}
               disabled={!!busy}
             />
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <ActionTile
-              title={connecting ? "连接中…" : "连接小布米"}
-              hint="WiFi 须在 VONETS"
-              onClick={() => void connect()}
-              disabled={connecting}
-            />
             <ActionTile
               title="使能"
               hint="仅失能时使用"
               onClick={() => void send("start", { ver: 0, hor: 0 })}
               disabled={!!busy}
+            />
+            <ActionTile
+              title="挥手测试"
+              hint="确认 DDS 可动"
+              onClick={() => void send("swing", { ver: 0.3, hor: 0 })}
+              disabled={!!busy || !live}
             />
           </div>
           <button
@@ -132,6 +154,16 @@ export function ConfigDashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5">
+          <p className="text-sm text-slate-400">课件目录</p>
+          <h2 className="text-lg font-black">Pad：C:\course</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-300">
+            <span className="font-semibold text-cyan-200">安装到 Pad 后</span>从{" "}
+            <span className="font-semibold text-cyan-200">C:\course\第一册</span> 读课；本机开发仍用内置
+            public/tqcourse，不必依赖 C 盘。
+          </p>
+        </section>
+
         <section className="rounded-[28px] border border-cyan-400/20 bg-[#08202a]/80 p-5">
           <p className="text-sm text-slate-400">WiFi · 小布米网段</p>
           <h2 className="text-lg font-black">只连 VONETS 热点</h2>

@@ -4,6 +4,14 @@
 > GitHub SDK 最新版本: v3.1.0 (2026-08-04)  
 > 当前状态: ✅ 手机主控 WiFi 桥接器全链路打通, DDS 直连 Bumi 成功
 
+## 开发知识库（优先阅读）
+
+官方文档已按 **Karpathy LLM Wiki** 编译进仓库，后续开发/问答先查 wiki，再查本文件与 raw：
+
+- 入口：[`wiki/index.md`](wiki/index.md) · 总览：[`wiki/overview.md`](wiki/overview.md) · 约定：[`wiki/schema.md`](wiki/schema.md)
+- 不可变源：[`raw/`](raw/)（官网快照勿手改；更新用 ingest 流程）
+- 动作/语音/相机结论：[`wiki/analyses/`](wiki/analyses/)
+
 ---
 
 ## 一、项目概述
@@ -96,7 +104,7 @@ struct ControlCmd {
 | Python `BumiController` vs v3.1.0 | ✅ 兼容 (签名已对齐 `(x,y,z,action,index)`) |
 | `types.py` IDL 类型 | ✅ 匹配 (`axes: array[float64,2]`, `action: int32`, `data: uint16`) |
 | `error: uint16` | ✅ 已匹配 v3.1.0 |
-| MediaController | ❌ 未实现 (不需要) |
+| MediaController | ✅ 课堂旁白 `/api/robot_speak`（需 mediacontrol_py 或 example_media + ffmpeg） |
 | 边沿触发范式 | ✅ 脚本已遵循 |
 
 ### 2.4 数据来源

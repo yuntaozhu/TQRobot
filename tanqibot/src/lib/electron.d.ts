@@ -33,6 +33,58 @@ export type TanqiApi = {
     timeoutMs?: number;
   }) => Promise<{ ok: boolean; status?: number; data?: any; error?: string }>;
   procLogs: () => Promise<string[]>;
+  appendLog: (payload: {
+    tag?: string;
+    message: string;
+  }) => Promise<{ ok: boolean; file?: string; dir?: string; error?: string }>;
+  logInfo: () => Promise<{ ok: boolean; dir?: string | null; file?: string | null }>;
+  courseInfo: () => Promise<{
+    ok: boolean;
+    root?: string;
+    baseUrl?: string;
+    /** true = Pad 安装包读 C:\\course；false = 本机开发用内置 public/tqcourse */
+    preferDisk?: boolean;
+    isPackaged?: boolean;
+    logDir?: string | null;
+    logFile?: string | null;
+    catalog?: {
+      ok?: boolean;
+      root?: string;
+      books?: Array<{
+        id: string;
+        label: string;
+        open: boolean;
+        lessons: Array<{
+          book: string;
+          lesson: string;
+          title: string;
+          cover?: string;
+          href: string;
+          ready: boolean;
+        }>;
+      }>;
+      error?: string;
+    };
+    error?: string;
+  }>;
+  listCourses: () => Promise<{
+    ok: boolean;
+    root?: string;
+    books?: Array<{
+      id: string;
+      label: string;
+      open: boolean;
+      lessons: Array<{
+        book: string;
+        lesson: string;
+        title: string;
+        cover?: string;
+        href: string;
+        ready: boolean;
+      }>;
+    }>;
+    error?: string;
+  }>;
   getClassroom: () => Promise<{ ok: boolean; config?: ClassroomConfig; error?: string }>;
   saveClassroom: (
     partial: ClassroomPatch
