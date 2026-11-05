@@ -11,6 +11,7 @@ __pycache__/
 # Build / release artifacts
 dist/
 dist-autoip/
+dist-autoip-build/
 build/
 release/
 *.egg-info/
@@ -39,6 +40,9 @@ dds_trace.log
 *.asar
 *.mp3
 *.exr
+
+# Local split backups (keep if tracked intentionally; ignore new ones)
+*.pre_b5.bak.py
 
 # Local / IDE / agent tooling
 .megamemory/

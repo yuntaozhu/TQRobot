@@ -7,6 +7,7 @@ const classroom = require("./classroom.cjs");
 const doubaoTts = require("./doubaoTts.cjs");
 const courseRoot = require("./courseRoot.cjs");
 const tqLog = require("./tqLog.cjs");
+const { sendFileWithRange } = require("./httpRange.cjs");
 
 let mainWindow = null;
 let child = null;
@@ -109,6 +110,33 @@ async function getDiagHint() {
   }
 }
 
+const CMD_PACKS = new Set(["z0x", "hy0", "x0z"]);
+
+function resolveCmdPack() {
+  try {
+    const cfg = classroom.loadConfig();
+    if (cfg && CMD_PACKS.has(cfg.bumiCmdPack)) {
+      return cfg.bumiCmdPack;
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  // Classroom robots: yaw on axes[0], forward on axes[1] → hy0.
+  return process.env.BUMI_CMD_PACK || "hy0";
+}
+
+function stopSpawnedServer() {
+  if (spawnedByUs && child && !child.killed) {
+    try {
+      child.kill();
+    } catch (_) {
+      /* ignore */
+    }
+  }
+  child = null;
+  spawnedByUs = false;
+}
+
 function spawnServer() {
   const exe = findBumiServer();
   if (!exe) {
@@ -117,11 +145,10 @@ function spawnServer() {
       error: "找不到 BumiServer.exe。请确认 dist-autoip/BumiServer 存在。",
     };
   }
-  // Classroom field units: axes[0]=yaw, axes[2]=forward (fixes forward-as-turn).
-  // Override with BUMI_CMD_PACK=x0z for SDK-wiki layout.
+  const pack = resolveCmdPack();
   const env = {
     ...process.env,
-    BUMI_CMD_PACK: process.env.BUMI_CMD_PACK || "z0x",
+    BUMI_CMD_PACK: pack,
   };
   child = spawn(exe, [], {
     cwd: path.dirname(exe),
@@ -138,7 +165,7 @@ function spawnServer() {
     child = null;
     spawnedByUs = false;
   });
-  return { ok: true, exe };
+  return { ok: true, exe, pack };
 }
 
 async function waitHttp(ms = 20000) {
@@ -177,8 +204,16 @@ function failMsg(state, extraLogs) {
   return "未能连上小布米。" + (hints[0] ? ` 日志：${hints.slice(-3).join("；")}` : "");
 }
 
-async function connectBumi() {
-  let existing = await getState();
+async function connectBumi(payload) {
+  const restart = Boolean(payload && payload.restart);
+  if (restart) {
+    pushLog("BumiServer restart requested (axis pack change)");
+    stopSpawnedServer();
+    // Give port 9550 a moment to free.
+    await new Promise((r) => setTimeout(r, 400));
+  }
+
+  let existing = restart ? null : await getState();
   if (!existing) {
     const spawned = spawnServer();
     if (!spawned.ok) return spawned;
@@ -189,12 +224,12 @@ async function connectBumi() {
   }
 
   if (robotOnline(existing)) {
-    return { ok: true, reused: true, state: existing };
+    return { ok: true, reused: !restart, state: existing, pack: resolveCmdPack() };
   }
 
   const state = await waitRobot(22000);
   if (robotOnline(state)) {
-    return { ok: true, reused: !spawnedByUs, state };
+    return { ok: true, reused: !spawnedByUs && !restart, state, pack: resolveCmdPack() };
   }
 
   const logs = await getDiagHint();
@@ -203,6 +238,7 @@ async function connectBumi() {
     error: failMsg(state, logs),
     logs,
     state: state || existing,
+    pack: resolveCmdPack(),
   };
 }
 
@@ -224,10 +260,14 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
   ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json",
@@ -256,12 +296,13 @@ function startUiServer() {
     const server = http.createServer((req, res) => {
       try {
         const file = resolveStatic(dir, req.url || "/");
-        const ext = path.extname(file).toLowerCase();
-        res.setHeader("Content-Type", MIME[ext] || "application/octet-stream");
-        fs.createReadStream(file).on("error", () => {
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
           res.statusCode = 404;
           res.end("not found");
-        }).pipe(res);
+          return;
+        }
+        const ext = path.extname(file).toLowerCase();
+        sendFileWithRange(req, res, file, MIME[ext] || "application/octet-stream");
       } catch (e) {
         res.statusCode = 500;
         res.end(String(e));
@@ -340,7 +381,7 @@ if (!gotLock) {
     const logInfo = tqLog.init(app.getPath("userData"));
     pushLog(`TQ file log ${logInfo.file}`);
 
-    ipcMain.handle("tanqi:connectBumi", connectBumi);
+    ipcMain.handle("tanqi:connectBumi", (_e, payload) => connectBumi(payload || {}));
     ipcMain.handle("tanqi:bumiFetch", (_e, payload) => bumiFetch(payload));
     ipcMain.handle("tanqi:procLogs", () => procLogs.slice(-40));
     ipcMain.handle("tanqi:appendLog", (_e, payload) => {

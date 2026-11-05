@@ -23,7 +23,7 @@ function PlayInner() {
     );
   }
   return (
-    <div className="relative">
+    <div className="relative min-h-0 flex-1">
       <CourseBackLink />
       <TqCoursePlayer book={book} lesson={lesson} />
     </div>

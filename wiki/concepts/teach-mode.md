@@ -18,4 +18,7 @@ STARTTEACH →（摆姿/录制）→ SAVETEACH(index) → … → PLAYTEACH(inde
 
 适合课堂：预录「点赞」「鞠躬」等，再由语音/积木触发 `PLAYTEACH`。
 
+**完整操作方案（录制端 / 多机复录 / 课件引用 / 视频导入配合）：**  
+[docs/方案D-示教库操作方案.md](../../docs/方案D-示教库操作方案.md)
+
 交叉：[action-delta](../analyses/action-delta.md)

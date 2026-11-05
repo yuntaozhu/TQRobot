@@ -1,8 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MoreHorizontal, Pause, Play } from "lucide-react";
-import { CUE_LABEL, type BumiCue, type CoursePage, type CourseRobot, type CourseVoice, type WalkStep } from "@/data/courseTypes";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  MoreHorizontal,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Square,
+} from "lucide-react";
+import {
+  CUE_LABEL,
+  TEACH_SLOT_LABEL,
+  WAYPOINT_LABEL,
+  type AwaitClickStep,
+  type BumiCue,
+  type CoursePage,
+  type CourseRobot,
+  type CourseVoice,
+  type WalkStep,
+  type WaypointId,
+} from "@/data/courseTypes";
 import { loadCoursePackage, mediaUrl, resolveCourseRuntime } from "@/lib/courseLoader";
 import { useCourseUi } from "@/components/course-ui-context";
 import { useRobot } from "@/components/RobotProvider";
@@ -19,9 +41,18 @@ import {
   type BumiActionId,
 } from "@/lib/bumi";
 import { appLog } from "@/lib/appLog";
+import { useBumiWalk } from "@/hooks/use-bumi-walk";
+import { runBumiSequence, waypointConfirmLabel } from "@/services/course-director";
 
 const CUE_GAP_MS = 2500;
 const SPEAK_STOP_GAP_MS = 400;
+const VIDEO_SKIP_SEC = 10;
+/** Fullscreen chrome auto-hides after idle (Pad + browser). */
+const FS_CHROME_IDLE_MS = 7000;
+const EDGE_PAGE_RATIO = 0.15;
+const SWIPE_MIN_PX = 40;
+const SWIPE_SEC_PER_80PX = 10;
+const SPACE_BG = "/images/background.jpg";
 /** Teacher cues shown under "…" — no tear / quiet-stop on chrome. */
 const TEACHER_CUES: { id: BumiCue; icon: string }[] = [
   { id: "swing", icon: "👋" },
@@ -35,6 +66,150 @@ function formatClock(sec: number): string {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+function finiteDuration(el: HTMLVideoElement | null, fallback = 0): number {
+  if (!el) return fallback > 0 && Number.isFinite(fallback) ? fallback : 0;
+  const d = el.duration;
+  if (Number.isFinite(d) && d > 0) return d;
+  if (Number.isFinite(fallback) && fallback > 0) return fallback;
+  return 0;
+}
+
+/** Wait until currentTime lands (or timeout) so Electron/Chromium Range seek can finish. */
+function waitVideoSeeked(el: HTMLVideoElement, timeoutMs = 900): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      el.removeEventListener("seeked", done);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    el.addEventListener("seeked", done);
+    queueMicrotask(() => {
+      if (!el.seeking) done();
+    });
+  });
+}
+
+function usableDuration(el: HTMLVideoElement | null, fallback = 0): number {
+  if (!el) return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+  const d = el.duration;
+  if (Number.isFinite(d) && d > 0) return d;
+  if (Number.isFinite(fallback) && fallback > 0) return fallback;
+  return 0;
+}
+
+/** Wait until currentTime settle (or timeout) so play() after seek is reliable on Electron. */
+function waitForSeeked(el: HTMLVideoElement, timeoutMs = 900): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      el.removeEventListener("seeked", done);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    el.addEventListener("seeked", done);
+    const timer = window.setTimeout(done, timeoutMs);
+  });
+}
+
+/** Touch-friendly seek track — avoids flaky native range on Pad/Electron. */
+function VideoSeekTrack({
+  time,
+  duration,
+  disabled,
+  dark,
+  onSeekStart,
+  onSeek,
+  onSeekEnd,
+}: {
+  time: number;
+  duration: number;
+  disabled?: boolean;
+  dark?: boolean;
+  onSeekStart: () => void;
+  onSeek: (ratio: number) => void;
+  onSeekEnd: (ratio: number) => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const dragging = useRef(false);
+
+  const ratioFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el || duration <= 0) return 0;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
+  const ratio = duration > 0 ? Math.max(0, Math.min(1, time / duration)) : 0;
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      aria-label="视频进度"
+      aria-valuemin={0}
+      aria-valuemax={Math.max(0, Math.floor(duration))}
+      aria-valuenow={Math.floor(time)}
+      aria-disabled={disabled || undefined}
+      className={`relative flex h-11 min-h-11 flex-1 touch-none items-center ${
+        disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"
+      }`}
+      onPointerDown={(e) => {
+        if (disabled) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging.current = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+        onSeekStart();
+        onSeek(ratioFromClientX(e.clientX));
+      }}
+      onPointerMove={(e) => {
+        if (!dragging.current || disabled) return;
+        e.preventDefault();
+        onSeek(ratioFromClientX(e.clientX));
+      }}
+      onPointerUp={(e) => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+        onSeekEnd(ratioFromClientX(e.clientX));
+      }}
+      onPointerCancel={(e) => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        onSeekEnd(ratioFromClientX(e.clientX));
+      }}
+    >
+      <div className={`h-1.5 w-full overflow-hidden rounded-full ${dark ? "bg-white/25" : "bg-[#1a4d45]/20"}`}>
+        <div
+          className={`h-full rounded-full ${dark ? "bg-white" : "bg-[#1a4d45]"}`}
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </div>
+      <div
+        className={`pointer-events-none absolute top-1/2 h-7 w-7 -translate-y-1/2 rounded-full shadow ${
+          dark ? "bg-white" : "bg-[#1a4d45]"
+        }`}
+        style={{ left: `calc(${ratio * 100}% - 14px)` }}
+      />
+    </div>
+  );
 }
 
 function speakBrowser(text: string, signal: AbortSignal): Promise<void> {
@@ -66,18 +241,6 @@ type AudioRoute = "robot" | "both" | "pad";
 const ROUTE_KEY = "tq.audioRoute";
 /** Traditional HTMLAudio volume boost (no Web Audio — avoids silent AudioContext). */
 const MP3_LOUDER = 1.3;
-const WALK_MS = 1500;
-const WALK_SPEED = 0.45;
-/** Legacy BumiServer without /api/jog: single pulse only — never 100ms storm. */
-const WALK_FALLBACK_MS = 450;
-
-/** Semantic speeds; BumiServer pack (BUMI_CMD_PACK) maps to wire axes. Left/right = pure yaw. */
-const WALK_MOTION: Record<WalkStep, { ver: number; hor: number; label: string }> = {
-  forward: { ver: WALK_SPEED, hor: 0, label: "向前" },
-  back: { ver: -WALK_SPEED, hor: 0, label: "向后" },
-  left: { ver: 0, hor: WALK_SPEED, label: "左转" },
-  right: { ver: 0, hor: -WALK_SPEED, label: "右转" },
-};
 
 function setPadVolume(audio: HTMLAudioElement, volume: number) {
   audio.volume = Math.max(0, Math.min(1, Math.max(0, volume) * MP3_LOUDER));
@@ -215,32 +378,87 @@ export function TqCoursePlayer({
 
   const [started, setStarted] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [fsChromeVisible, setFsChromeVisible] = useState(true);
+  /** Fullscreen: walk pad collapsed by default to keep chrome short. */
+  const [fsWalkOpen, setFsWalkOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoTime, setVideoTime] = useState(0);
   const [videoDur, setVideoDur] = useState(0);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const seekingRef = useRef(false);
   const videoWasPlayingRef = useRef(false);
+  const fsChromeTimer = useRef<number | null>(null);
+  const swipeOrigin = useRef<{ x: number; y: number; id: number } | null>(null);
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [remain, setRemain] = useState(0);
+  const [pageLocked, setPageLocked] = useState(false);
+  const [lockSkippable, setLockSkippable] = useState(false);
+  const [pendingWaypoint, setPendingWaypoint] = useState<WaypointId | null>(null);
+  const [pendingClick, setPendingClick] = useState<AwaitClickStep | null>(null);
   const [status, setStatus] = useState("加载课程…");
   const [picked, setPicked] = useState<number | null>(null);
   const [lastCueLabel, setLastCueLabel] = useState("");
   const [robotSpeakHint, setRobotSpeakHint] = useState("");
   const [audioRoute, setAudioRoute] = useState<AudioRoute>("both");
+  const [preclassBusy, setPreclassBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pausedRef = useRef(false);
   const autoRef = useRef(true);
   const lastCueAt = useRef(0);
   const audioFxRef = useRef<HTMLAudioElement | null>(null);
   const narrateAudioRef = useRef<HTMLAudioElement | null>(null);
-  const walkTimer = useRef<number | null>(null);
-  const walkGen = useRef(0);
-  const walkHeld = useRef(false);
-  const jogOk = useRef<boolean | null>(null);
   const lastSpeakStopAt = useRef(0);
   const linkDownRef = useRef(false);
+  const pageLockedRef = useRef(false);
+  /** Keep countdown out of go()/effect deps — setRemain must not restart narrate. */
+  const remainRef = useRef(0);
+  const skipLockRef = useRef(false);
+  const waypointResolveRef = useRef<(() => void) | null>(null);
+  const clickResolveRef = useRef<(() => void) | null>(null);
+  const playedOverlayRef = useRef<Set<string>>(new Set());
+  const goRef = useRef<(next: number) => void>(() => {});
+  const narrateRef = useRef<
+    (p: CoursePage, pageIndex: number, signal: AbortSignal) => Promise<void>
+  >(async () => {});
+  const cueRobotRef = useRef<
+    (action?: BumiCue | null, teachIndex?: number, opts?: { force?: boolean }) => void
+  >(() => {});
+  const cueAsyncRef = useRef<
+    (action: BumiCue, teachIndex: number | undefined, signal: AbortSignal) => Promise<void>
+  >(async () => {});
+  const stepWalkRef = useRef<(step: WalkStep) => void>(() => {});
+  const playClipRef = useRef<(url: string, signal: AbortSignal) => Promise<void>>(async () => {});
+  const requestWaypointRef = useRef<(id: WaypointId, signal: AbortSignal) => Promise<void>>(
+    async () => {}
+  );
+  const requestClickRef = useRef<(click: AwaitClickStep, signal: AbortSignal) => Promise<void>>(
+    async () => {}
+  );
+  const setLockStateRef = useRef<
+    (locked: boolean, remainSec: number, meta?: { skippable: boolean }) => void
+  >(() => {});
+  const classroomGateOpen = Boolean(pendingWaypoint || pendingClick);
+
+  const {
+    haltWalk,
+    stepWalk,
+    bindWalkPointer,
+    markJogUnsupported,
+    resetJogProbe,
+  } = useBumiWalk({
+    speed: 0.45,
+    onLabel: (label) => setLastCueLabel(label),
+    isLinkDown: () => linkDownRef.current,
+    onLinkDown: (msg) => {
+      linkDownRef.current = true;
+      setLastCueLabel(msg);
+      setStatus(msg);
+    },
+    onLinkUp: () => {
+      linkDownRef.current = false;
+    },
+  });
 
   useEffect(() => {
     try {
@@ -310,24 +528,44 @@ export function TqCoursePlayer({
   }, []);
 
   const cueRobot = useCallback(
-    (action?: BumiCue | null) => {
+    (action?: BumiCue | null, teachIndex?: number, opts?: { force?: boolean }) => {
       if (!action) return;
       if (linkDownRef.current && action !== "default") {
         setLastCueLabel("链路断开，无法动作");
         return;
       }
       const now = Date.now();
-      if (now - lastCueAt.current < CUE_GAP_MS && action !== "default") {
+      if (!opts?.force && now - lastCueAt.current < CUE_GAP_MS && action !== "default") {
         const left = Math.ceil((CUE_GAP_MS - (now - lastCueAt.current)) / 1000);
         setLastCueLabel(`冷却中 ${left}s`);
         return;
       }
       lastCueAt.current = now;
-      setLastCueLabel(CUE_LABEL[action] || String(action));
-      const extra = action === "default" ? { ver: 0, hor: 0 } : { ver: 0.3, hor: 0 };
+      const slot = action === "playteach" ? teachIndex ?? 0 : undefined;
+      const teachName =
+        action === "playteach" && slot !== undefined
+          ? TEACH_SLOT_LABEL[slot] || `槽${slot}`
+          : "";
+      setLastCueLabel(
+        action === "playteach"
+          ? `示教 #${slot} ${teachName}`.trim()
+          : CUE_LABEL[action] || String(action)
+      );
+      const extra =
+        action === "default"
+          ? { ver: 0, hor: 0 }
+          : action === "playteach"
+            ? { ver: 0.3, hor: 0, index: slot ?? 0 }
+            : { ver: 0.3, hor: 0 };
       void send(action as BumiActionId, extra)
         .then(() => {
           clearLinkDown();
+          // TEAR often stays in workmode 33; nudge back to prepare after the preset plays.
+          if (action === "tear" || action === "playteach") {
+            window.setTimeout(() => {
+              void send("switch", { ver: 0, hor: 0 }).catch(() => {});
+            }, action === "playteach" ? 4500 : 3200);
+          }
         })
         .catch((e) => {
           const msg = e instanceof Error ? e.message : "动作失败";
@@ -335,119 +573,97 @@ export function TqCoursePlayer({
           if ((e as { dds_unmatched?: boolean })?.dds_unmatched) {
             markLinkDown(msg);
           }
-          void appLog("course", "cue fail", { action, error: msg });
+          void appLog("course", "cue fail", { action, teachIndex: slot, error: msg });
         });
     },
     [send, clearLinkDown, markLinkDown]
   );
 
-  const clearWalkTimer = useCallback(() => {
-    if (walkTimer.current) {
-      window.clearInterval(walkTimer.current);
-      walkTimer.current = null;
-    }
+  const cueAsync = useCallback(
+    async (action: BumiCue, teachIndex?: number, signal?: AbortSignal) => {
+      cueRobot(action, teachIndex, { force: true });
+      const hold =
+        action === "playteach"
+          ? 3200
+          : action === "dance" || action === "dance1" || action === "dance2"
+            ? 7000
+            : 2200;
+      await waitMs(hold, signal || new AbortController().signal);
+    },
+    [cueRobot]
+  );
+
+  const requestWaypoint = useCallback((id: WaypointId, signal: AbortSignal) => {
+    return new Promise<void>((resolve) => {
+      setPendingWaypoint(id);
+      const finish = () => {
+        if (waypointResolveRef.current === finish) waypointResolveRef.current = null;
+        setPendingWaypoint((cur) => (cur === id ? null : cur));
+        resolve();
+      };
+      waypointResolveRef.current = finish;
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", finish, { once: true });
+    });
   }, []);
 
-  const haltWalk = useCallback((label = "停下") => {
-    walkGen.current += 1;
-    walkHeld.current = false;
-    clearWalkTimer();
-    setLastCueLabel(label);
-    // Prefer default only when jog is known-unsupported (avoids jog 404 spam).
-    if (jogOk.current === false) {
-      void bumiCmd("default", { ver: 0, hor: 0 }).catch(() => {});
-      return;
-    }
-    void bumiJog({ stop: true }).then((r) => {
-      if (r.unsupported) {
-        jogOk.current = false;
-        void bumiCmd("default", { ver: 0, hor: 0 }).catch(() => {});
-      }
-    }).catch(() => {
-      void bumiCmd("default", { ver: 0, hor: 0 }).catch(() => {});
-    });
-  }, [clearWalkTimer]);
+  const confirmWaypoint = useCallback(() => {
+    const fn = waypointResolveRef.current;
+    if (fn) fn();
+  }, []);
 
-  const beginWalk = useCallback((dir: WalkStep) => {
-    if (linkDownRef.current) {
-      setLastCueLabel("链路断开，无法行走");
-      return;
-    }
-    const gen = ++walkGen.current;
-    clearWalkTimer();
-    const m = WALK_MOTION[dir];
-    setLastCueLabel(`${m.label} · 按住`);
-
-    /** Old server without /api/jog: one walk + slow re-pulse while held. Never 100ms storm. */
-    const fallback = () => {
-      if (walkGen.current !== gen) return;
-      jogOk.current = false;
-      setLastCueLabel(`${m.label} · 兼容模式（请升级 BumiServer）`);
-      let busy = false;
-      const pulse = () => {
-        if (walkGen.current !== gen || !walkHeld.current || busy) return;
-        busy = true;
-        void bumiCmd("walk", { ver: m.ver, hor: m.hor })
-          .catch((e) => {
-            if (walkGen.current === gen) {
-              const msg = e instanceof Error ? e.message : "走路失败";
-              setLastCueLabel(msg);
-              if ((e as { dds_unmatched?: boolean })?.dds_unmatched) {
-                markLinkDown(msg);
-                walkGen.current += 1;
-                clearWalkTimer();
-              }
-            }
-          })
-          .finally(() => {
-            busy = false;
-          });
+  const requestClick = useCallback((click: AwaitClickStep, signal: AbortSignal) => {
+    return new Promise<void>((resolve) => {
+      setPendingClick(click);
+      const finish = () => {
+        if (clickResolveRef.current === finish) clickResolveRef.current = null;
+        setPendingClick((cur) => (cur?.id === click.id ? null : cur));
+        resolve();
       };
-      pulse();
-      walkTimer.current = window.setInterval(pulse, WALK_FALLBACK_MS);
-    };
+      clickResolveRef.current = finish;
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }, []);
 
-    if (jogOk.current === false) {
-      fallback();
+  const confirmClick = useCallback(() => {
+    const fn = clickResolveRef.current;
+    if (fn) fn();
+  }, []);
+
+  const setLockState = useCallback(
+    (locked: boolean, remainSec: number, meta?: { skippable: boolean }) => {
+      pageLockedRef.current = locked;
+      setPageLocked(locked);
+      if (!locked) {
+        skipLockRef.current = false;
+        setLockSkippable(false);
+      } else if (meta && typeof meta.skippable === "boolean") {
+        setLockSkippable(meta.skippable);
+      }
+      remainRef.current = locked ? remainSec : 0;
+      setRemain(locked ? remainSec : 0);
+    },
+    []
+  );
+
+  const requestSkipLock = useCallback(() => {
+    if (!pageLockedRef.current || !lockSkippable) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("提前结束锁定等待？\n孩子都做完了再点确认。")
+    ) {
       return;
     }
-    void bumiJog({ ver: m.ver, hor: m.hor }).then((r) => {
-      if (walkGen.current !== gen) {
-        if (!r.unsupported) void bumiJog({ stop: true }).catch(() => {});
-        return;
-      }
-      if (r.unsupported) {
-        fallback();
-        return;
-      }
-      if (r.dds_unmatched) {
-        markLinkDown(r.error || "链路断开");
-        return;
-      }
-      if (!r.ok) setLastCueLabel(r.error || "走路失败");
-      else {
-        jogOk.current = true;
-        clearLinkDown();
-      }
-    }).catch(() => {
-      if (walkGen.current === gen) fallback();
-    });
-  }, [clearWalkTimer, clearLinkDown, markLinkDown]);
-
-  const stepWalk = useCallback(
-    (dir: WalkStep | "stop") => {
-      if (dir === "stop") {
-        haltWalk();
-        return;
-      }
-      beginWalk(dir);
-      const gen = walkGen.current;
-      window.setTimeout(() => {
-        if (walkGen.current === gen && !walkHeld.current) haltWalk(WALK_MOTION[dir].label);
-      }, WALK_MS);
-    },
-    [beginWalk, haltWalk]
-  );
+    skipLockRef.current = true;
+    setStatus("正在提前结束锁定…");
+  }, [lockSkippable]);
 
   const stopSpeakDebounced = useCallback(() => {
     const now = Date.now();
@@ -474,10 +690,8 @@ export function TqCoursePlayer({
   }, [haltWalk, stopSpeakDebounced]);
 
   const resetRobotSession = useCallback(async (reason: string) => {
-    walkGen.current += 1;
-    walkHeld.current = false;
-    clearWalkTimer();
-    jogOk.current = null;
+    haltWalk("已停下");
+    resetJogProbe();
     linkDownRef.current = false;
     abortRef.current?.abort();
     window.speechSynthesis?.cancel();
@@ -492,7 +706,7 @@ export function TqCoursePlayer({
     stopSpeakDebounced();
     try {
       const jog = await bumiJog({ stop: true });
-      if (jog.unsupported) jogOk.current = false;
+      if (jog.unsupported) markJogUnsupported();
     } catch {
       /* ignore */
     }
@@ -502,7 +716,7 @@ export function TqCoursePlayer({
       /* ignore */
     }
     void appLog("course", "resetRobotSession", { reason });
-  }, [clearWalkTimer, stopSpeakDebounced]);
+  }, [haltWalk, resetJogProbe, markJogUnsupported, stopSpeakDebounced]);
 
   const setPausedSafe = useCallback(
     (next: boolean) => {
@@ -544,23 +758,89 @@ export function TqCoursePlayer({
     setPausedSafe(!pausedRef.current);
   }, [setPausedSafe]);
 
-  const seekVideo = useCallback((ratio: number, opts?: { resume?: boolean }) => {
-    const el = videoRef.current;
-    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
-    const t = Math.max(0, Math.min(1, ratio)) * el.duration;
-    el.currentTime = t;
-    setVideoTime(t);
-    if (opts?.resume === true) {
-      void el.play().catch(() => {});
-    } else if (opts?.resume === false) {
-      el.pause();
+  /** Stop the clip that is playing now so the next action can start immediately. */
+  const cutVoice = useCallback(() => {
+    abortRef.current?.abort();
+    window.speechSynthesis?.cancel();
+    if (audioFxRef.current) audioFxRef.current.pause();
+    if (narrateAudioRef.current) {
+      narrateAudioRef.current.pause();
+      narrateAudioRef.current.src = "";
+      narrateAudioRef.current = null;
     }
+    void bumiSpeakStop();
+    void bumiRobotSpeakStop();
+  }, []);
+
+  const seekVideo = useCallback(
+    (ratio: number, opts?: { resume?: boolean }) => {
+      const el = videoRef.current;
+      const dur = finiteDuration(el, videoDur);
+      if (!el || dur <= 0) return;
+      const t = Math.max(0, Math.min(1, ratio)) * dur;
+      try {
+        el.currentTime = t;
+      } catch {
+        setStatus("无法跳转视频进度");
+        return;
+      }
+      setVideoTime(t);
+      void waitVideoSeeked(el).then(() => {
+        if (opts?.resume === true) {
+          void el.play().catch(() => {});
+        } else if (opts?.resume === false) {
+          el.pause();
+        }
+      });
+    },
+    [videoDur]
+  );
+
+  const skipVideo = useCallback(
+    (deltaSec: number) => {
+      const el = videoRef.current;
+      const dur = finiteDuration(el, videoDur);
+      if (!el || dur <= 0) return;
+      const wasPlaying = !el.paused;
+      const next = Math.max(0, Math.min(dur, el.currentTime + deltaSec));
+      try {
+        if (wasPlaying) el.pause();
+        el.currentTime = next;
+      } catch {
+        setStatus("无法跳转视频进度");
+        if (wasPlaying) void el.play().catch(() => {});
+        return;
+      }
+      setVideoTime(next);
+      void waitVideoSeeked(el).then(() => {
+        if (wasPlaying) void el.play().catch(() => {});
+      });
+    },
+    [videoDur]
+  );
+
+  const bumpFsChrome = useCallback(() => {
+    setFsChromeVisible(true);
+    if (fsChromeTimer.current) window.clearTimeout(fsChromeTimer.current);
+    fsChromeTimer.current = window.setTimeout(() => {
+      if (!fsWalkOpen) setFsChromeVisible(false);
+    }, FS_CHROME_IDLE_MS);
+  }, [fsWalkOpen]);
+
+  const hideFsChrome = useCallback(() => {
+    if (fsChromeTimer.current) window.clearTimeout(fsChromeTimer.current);
+    setFsWalkOpen(false);
+    setFsChromeVisible(false);
   }, []);
 
   const applyCourseFullscreen = useCallback(
     async (next: boolean) => {
       setMoreOpen(false);
+      setFsWalkOpen(false);
       setCourseFullscreen(next);
+      if (fsChromeTimer.current) window.clearTimeout(fsChromeTimer.current);
+      // Enter fullscreen → hide chrome (tap center to show). Leave → restore.
+      setFsChromeVisible(!next);
       try {
         await window.tanqi?.setWindowFullscreen?.({ fullscreen: next });
       } catch {
@@ -572,18 +852,35 @@ export function TqCoursePlayer({
 
   const go = useCallback(
     (next: number) => {
+      if (pageLockedRef.current && next > idx) {
+        setStatus(`页已锁定，请等待倒计时结束（剩余约 ${remainRef.current}s）`);
+        return;
+      }
       const clamped = Math.max(0, Math.min(pages.length - 1, next));
       stopAll();
       setPicked(null);
+      remainRef.current = 0;
       setRemain(0);
+      pageLockedRef.current = false;
+      setPageLocked(false);
+      setPendingWaypoint(null);
+      waypointResolveRef.current = null;
+      setPendingClick(null);
+      clickResolveRef.current = null;
+      playedOverlayRef.current.clear();
       setIdx(clamped);
     },
-    [pages.length, stopAll]
+    [pages.length, stopAll, idx]
   );
 
   const completeAndNext = useCallback(() => {
+    if (pageLockedRef.current) {
+      setStatus(`页已锁定，请等待倒计时结束（剩余约 ${remainRef.current}s）`);
+      return;
+    }
     const p = pages[idx];
-    cueRobot(p?.bumi?.onComplete);
+    const doneIdx = p?.bumi?.teachIndexOnComplete ?? p?.bumi?.teachIndex;
+    cueRobot(p?.bumi?.onComplete, doneIdx);
     if (idx < pages.length - 1) go(idx + 1);
     else setStatus("课程结束");
   }, [cueRobot, go, idx, pages]);
@@ -657,6 +954,17 @@ export function TqCoursePlayer({
     [audioRoute, base, playClip, voice]
   );
 
+  // Latest helpers via refs — page director must not restart when these identities change.
+  goRef.current = go;
+  narrateRef.current = narrate;
+  cueRobotRef.current = cueRobot;
+  cueAsyncRef.current = cueAsync;
+  stepWalkRef.current = stepWalk;
+  playClipRef.current = playClip;
+  requestWaypointRef.current = requestWaypoint;
+  requestClickRef.current = requestClick;
+  setLockStateRef.current = setLockState;
+
   /** Soften linkDown latch: auto-clear when DDS readers come back. */
   useEffect(() => {
     if (!started) return;
@@ -693,9 +1001,26 @@ export function TqCoursePlayer({
     abortRef.current = ac;
     const { signal } = ac;
     autoRef.current = true;
+    pageLockedRef.current = false;
+    remainRef.current = 0;
+    setRemain(0);
+    setPageLocked(false);
+    setPendingWaypoint(null);
+    setPendingClick(null);
+    clickResolveRef.current = null;
+    playedOverlayRef.current.clear();
     setStatus(pageTitle(page, idx));
-    cueRobot(page.bumi?.onEnter);
-    if (page.bumi?.step) stepWalk(page.bumi.step);
+
+    const seq = page.bumi?.sequence;
+    const prevHold = idx > 0 ? pages[idx - 1]?.bumi?.holdPointScreen : false;
+    const holdSkip =
+      Boolean(page.bumi?.holdPointScreen && prevHold && !seq?.length);
+
+    // Sequence owns cues; otherwise fire onEnter (skip if continuous holdPointScreen).
+    if (!seq?.length && page.bumi?.onEnter && !holdSkip) {
+      cueRobotRef.current(page.bumi.onEnter, page.bumi.teachIndex);
+    }
+    if (page.bumi?.step) stepWalkRef.current(page.bumi.step);
 
     // optional BGM / SFX on page（本机传统音量，不经 WSL）
     if (page.audio && audioRoute !== "robot") {
@@ -706,10 +1031,54 @@ export function TqCoursePlayer({
       void fx.play().catch(() => {});
     }
 
+    skipLockRef.current = false;
+    setLockSkippable(false);
+
+    const directorDeps = {
+      cueAsync: (action: BumiCue, teachIndex?: number) =>
+        cueAsyncRef.current(action, teachIndex, signal),
+      playOverlay: async (rel: string, sig: AbortSignal) => {
+        // One-shot guard: same overlay path plays at most once per page visit
+        if (playedOverlayRef.current.has(rel)) {
+          void appLog("course", "overlay skip replay", { rel, idx });
+          return;
+        }
+        playedOverlayRef.current.add(rel);
+        await playClipRef.current(mediaUrl(base, rel), sig);
+      },
+      speakText: (text: string, sig: AbortSignal) => speakBrowser(text, sig),
+      waitMs,
+      onLockTick: (
+        locked: boolean,
+        remainSec: number,
+        meta?: { skippable: boolean }
+      ) => setLockStateRef.current(locked, remainSec, meta),
+      shouldSkipLock: () => skipLockRef.current,
+      requestWaypoint: (id: WaypointId, sig: AbortSignal) =>
+        requestWaypointRef.current(id, sig),
+      requestClick: (click: AwaitClickStep, sig: AbortSignal) =>
+        requestClickRef.current(click, sig),
+      stepWalk: (step: WalkStep) => stepWalkRef.current(step),
+      setStatus,
+      isPaused: () => pausedRef.current,
+      defaultGapMs: 400,
+    };
+
     (async () => {
       try {
-        await narrate(page, idx, signal);
+        if (seq?.length && page.bumi?.sequenceBeforeAudio) {
+          await runBumiSequence(seq, signal, directorDeps);
+          if (signal.aborted) return;
+        }
+
+        await narrateRef.current(page, idx, signal);
         if (signal.aborted) return;
+
+        if (seq?.length && !page.bumi?.sequenceBeforeAudio) {
+          setStatus("小布米排练中…");
+          await runBumiSequence(seq, signal, directorDeps);
+          if (signal.aborted) return;
+        }
 
         const waitSec = Math.floor((page.duration || 0) / 1000);
         // duration 0 on video: wait for teacher / video element ended handled separately
@@ -717,19 +1086,31 @@ export function TqCoursePlayer({
           for (let s = waitSec; s > 0; s--) {
             if (signal.aborted) return;
             while (pausedRef.current && !signal.aborted) await waitMs(200, signal);
-            setRemain(s);
+            if (!pageLockedRef.current) {
+              remainRef.current = s;
+              setRemain(s);
+            }
             await waitMs(1000, signal);
           }
-          setRemain(0);
+          if (!pageLockedRef.current) {
+            remainRef.current = 0;
+            setRemain(0);
+          }
         }
 
         if (signal.aborted || !autoRef.current) return;
-        // long activities / quiz wait for teacher
-        if (page.type === "互动题页" || waitSec >= 60 || (page.duration === 0 && page.image?.endsWith(".mp4"))) {
+        // long activities / quiz / sequenced pages / video → teacher advances
+        if (
+          page.type === "互动题页" ||
+          waitSec >= 60 ||
+          (page.duration === 0 && (page.wait || page.image?.endsWith(".mp4"))) ||
+          (Boolean(seq?.length) && page.wait) ||
+          pageLockedRef.current
+        ) {
           setStatus("老师点「下一步」或「做好了」继续");
           return;
         }
-        if (idx < pages.length - 1) go(idx + 1);
+        if (idx < pages.length - 1) goRef.current(idx + 1);
         else setStatus("课程结束，挥挥手说再见");
       } catch {
         /* skip */
@@ -738,7 +1119,9 @@ export function TqCoursePlayer({
 
     return () => {
       ac.abort();
+      abortRef.current?.abort();
       window.speechSynthesis?.cancel();
+      pageLockedRef.current = false;
       if (audioFxRef.current) {
         audioFxRef.current.pause();
         audioFxRef.current = null;
@@ -748,7 +1131,9 @@ export function TqCoursePlayer({
         narrateAudioRef.current = null;
       }
     };
-  }, [started, idx, page, pages.length, cueRobot, stepWalk, narrate, go, base, audioRoute]);
+    // Intentionally omit go/narrate/playClip/… — use refs so setRemain countdown
+    // cannot abort+replay the same page (课件重读循环).
+  }, [started, idx, page, pages, pages.length, base, audioRoute]);
 
   useEffect(() => {
     return () => {
@@ -788,21 +1173,46 @@ export function TqCoursePlayer({
     if (!courseFullscreen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") void applyCourseFullscreen(false);
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (isVideo) skipVideo(-VIDEO_SKIP_SEC);
+        else go(idx - 1);
+        bumpFsChrome();
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (isVideo) skipVideo(VIDEO_SKIP_SEC);
+        else go(idx + 1);
+        bumpFsChrome();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [courseFullscreen, applyCourseFullscreen]);
+  }, [courseFullscreen, applyCourseFullscreen, isVideo, skipVideo, bumpFsChrome, go, idx]);
+
+  useEffect(() => {
+    if (fsWalkOpen && courseFullscreen) {
+      setFsChromeVisible(true);
+      if (fsChromeTimer.current) window.clearTimeout(fsChromeTimer.current);
+    }
+  }, [fsWalkOpen, courseFullscreen]);
+
+  useEffect(() => {
+    return () => {
+      if (fsChromeTimer.current) window.clearTimeout(fsChromeTimer.current);
+    };
+  }, []);
 
   if (loading) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f7f8f3] text-[#1a4d45]">
+      <div className="flex h-full min-h-0 overflow-hidden items-center justify-center bg-[#f7f8f3] text-[#1a4d45]">
         加载课程…
       </div>
     );
   }
   if (error || !course) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#f7f8f3] p-6 text-center text-[#1a4d45]">
+      <div className="flex h-full min-h-0 overflow-hidden flex-col items-center justify-center gap-3 bg-[#f7f8f3] p-6 text-center text-[#1a4d45]">
         <p className="text-[#b54747]">{error || "课程不存在"}</p>
       </div>
     );
@@ -810,7 +1220,7 @@ export function TqCoursePlayer({
 
   if (!started) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f7f8f3] p-6 text-center">
+      <div className="flex h-full min-h-0 overflow-hidden flex-col items-center justify-center bg-[#f7f8f3] p-6 text-center">
         <div className="max-w-xl rounded-[2rem] bg-white px-8 py-10 shadow-sm">
           <div className="text-6xl">🔭</div>
           <p className="mt-2 text-sm font-bold text-[#6d7a74]">{course.category}</p>
@@ -827,6 +1237,7 @@ export function TqCoursePlayer({
                 await resetRobotSession("start");
                 const d = await bumiDiag();
                 if (d.ok && d.capabilities && d.capabilities.jog === false) {
+                  markJogUnsupported();
                   setStatus("BumiServer 过旧（无 /api/jog），请升级安装包");
                 } else if (d.ok && typeof d.cmd_readers === "number" && d.cmd_readers === 0) {
                   setStatus("机器人链路未匹配，请检查网线后再上课");
@@ -839,6 +1250,51 @@ export function TqCoursePlayer({
           >
             开始上课
           </button>
+          {course.preclass && course.preclass.length > 0 ? (
+            <button
+              type="button"
+              disabled={preclassBusy}
+              onClick={() => {
+                void (async () => {
+                  if (preclassBusy) return;
+                  setPreclassBusy(true);
+                  setStatus("课前仪式进行中…");
+                  const ac = new AbortController();
+                  abortRef.current = ac;
+                  try {
+                    await resetRobotSession("preclass");
+                    await runBumiSequence(course.preclass, ac.signal, {
+                      cueAsync: (action, teachIndex) => cueAsync(action, teachIndex, ac.signal),
+                      playOverlay: async (rel, sig) => {
+                        await playClip(mediaUrl(base, rel), sig);
+                      },
+                      speakText: (text, sig) => speakBrowser(text, sig),
+                      waitMs,
+                      onLockTick: setLockState,
+                      requestWaypoint,
+                      requestClick,
+                      stepWalk,
+                      setStatus,
+                      isPaused: () => pausedRef.current,
+                      defaultGapMs: 500,
+                    });
+                    if (!ac.signal.aborted) setStatus("课前仪式完成，可开始上课");
+                  } catch {
+                    setStatus("课前仪式已中断");
+                  } finally {
+                    setPreclassBusy(false);
+                    pageLockedRef.current = false;
+                    setPageLocked(false);
+                    setPendingWaypoint(null);
+                    setPendingClick(null);
+                  }
+                })();
+              }}
+              className="mt-4 rounded-full border-2 border-[#1a4d45] bg-white px-8 py-3 text-lg font-black text-[#1a4d45] active:scale-95 disabled:opacity-50"
+            >
+              {preclassBusy ? "课前仪式中…" : "课前仪式"}
+            </button>
+          ) : null}
           <p className="mt-4 text-sm text-[#6d7a74]">
             {connected
               ? "小布米已连接。仅小布米走 WSL/机身播报；双播与仅 Pad 只走本机喇叭。音量请用 Pad 侧边键。"
@@ -852,39 +1308,23 @@ export function TqCoursePlayer({
 
   if (!page) return null;
 
-  const cueHint = page.bumi?.onEnter
-    ? `本页：${CUE_LABEL[page.bumi.onEnter]}`
-    : page.bumi?.onComplete
-      ? `做好了：${CUE_LABEL[page.bumi.onComplete]}`
-      : page.type === "互动题页"
-        ? "答对欢呼 · 答错擦泪"
-        : "";
-
-  const bindWalkPointer = (dir: WalkStep) => ({
-    onContextMenu: (e: MouseEvent) => e.preventDefault(),
-    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      walkHeld.current = true;
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        /* ignore */
-      }
-      beginWalk(dir);
-    },
-    onPointerUp: () => {
-      walkHeld.current = false;
-      haltWalk();
-    },
-    onPointerCancel: () => {
-      walkHeld.current = false;
-      haltWalk();
-    },
-    onLostPointerCapture: () => {
-      walkHeld.current = false;
-      haltWalk();
-    },
-  });
+  const cueHintLabel = (cue?: BumiCue, teachIndex?: number) => {
+    if (!cue) return "";
+    if (cue === "playteach") {
+      const n = teachIndex ?? 0;
+      return `示教 #${n} ${TEACH_SLOT_LABEL[n] || ""}`.trim();
+    }
+    return CUE_LABEL[cue];
+  };
+  const cueHint = page.bumi?.sequence?.length
+    ? `序列 ${page.bumi.sequence.length} 步${page.bumi.holdPointScreen ? " · 连续指屏" : ""}`
+    : page.bumi?.onEnter
+      ? `本页：${cueHintLabel(page.bumi.onEnter, page.bumi.teachIndex)}`
+      : page.bumi?.onComplete
+        ? `做好了：${cueHintLabel(page.bumi.onComplete, page.bumi.teachIndex)}`
+        : page.type === "互动题页"
+          ? "答对欢呼 · 答错挥手"
+          : "";
 
   const doEmergency = () => {
     stopAll();
@@ -895,67 +1335,306 @@ export function TqCoursePlayer({
     setStatus("已急停");
   };
 
+  const onGesturePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (seekingRef.current) return;
+    e.preventDefault();
+    swipeOrigin.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onGesturePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const origin = swipeOrigin.current;
+    swipeOrigin.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (!origin || origin.id !== e.pointerId) return;
+    const dx = e.clientX - origin.x;
+    const dy = e.clientY - origin.y;
+    const w = typeof window !== "undefined" ? window.innerWidth || 1 : 1;
+    const tap = Math.abs(dx) < SWIPE_MIN_PX && Math.abs(dy) < SWIPE_MIN_PX;
+    const onLeftEdge = origin.x < w * EDGE_PAGE_RATIO;
+    const onRightEdge = origin.x > w * (1 - EDGE_PAGE_RATIO);
+
+    // Non-video: edge tap / swipe → page turn; center tap → show/toggle chrome.
+    if (!isVideo) {
+      if (tap) {
+        if (courseFullscreen) {
+          if (onLeftEdge && idx > 0) {
+            go(idx - 1);
+            return;
+          }
+          if (onRightEdge && idx < pages.length - 1) {
+            go(idx + 1);
+            return;
+          }
+          // Center: pop chrome; tap again while visible → hide (immersive).
+          if (fsChromeVisible) hideFsChrome();
+          else bumpFsChrome();
+        }
+        return;
+      }
+      if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) >= Math.abs(dy) * 1.15) {
+        if (dx < 0) go(idx + 1);
+        else go(idx - 1);
+      }
+      return;
+    }
+
+    // Video: center tap toggles chrome; horizontal swipe seeks.
+    if (tap) {
+      if (courseFullscreen) {
+        if (fsChromeVisible) hideFsChrome();
+        else bumpFsChrome();
+      }
+      return;
+    }
+    if (Math.abs(dx) < SWIPE_MIN_PX) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.15) return;
+    const steps = Math.max(1, Math.round(Math.abs(dx) / 80));
+    const delta = (dx > 0 ? 1 : -1) * steps * SWIPE_SEC_PER_80PX;
+    skipVideo(delta);
+    if (courseFullscreen) bumpFsChrome();
+  };
+
   const mediaPane = (
     <div
-      className={`relative flex items-center justify-center overflow-hidden bg-white ${
+      className={`relative flex min-h-0 items-center justify-center overflow-hidden ${
         courseFullscreen
-          ? "aspect-video w-full max-h-[calc(100dvh-5.5rem)] max-w-[min(100%,calc((100dvh-5.5rem)*16/9))] rounded-none border-0 shadow-none"
-          : "min-h-[40vh] flex-1 rounded-3xl border-4 border-white shadow-2xl md:min-h-0"
-      }`}
+          ? "h-full w-full flex-1 rounded-none bg-[#e8f4ff]"
+          : "min-h-0 flex-1 rounded-3xl bg-white shadow-sm"
+      } ${classroomGateOpen || (pageLocked && lockSkippable) ? "z-[80]" : ""}`}
     >
+      {courseFullscreen && (
+        <img
+          src={SPACE_BG}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          draggable={false}
+        />
+      )}
       {isVideo && mediaSrc ? (
         <video
           key={mediaSrc}
           ref={videoRef}
           src={mediaSrc}
-          className="max-h-full max-w-full"
+          className={`pointer-events-none relative z-[1] h-full w-full ${
+            courseFullscreen ? "object-cover" : "object-contain"
+          }`}
           playsInline
           autoPlay
           onTimeUpdate={(e) => {
             if (!seekingRef.current) setVideoTime(e.currentTarget.currentTime);
           }}
-          onLoadedMetadata={(e) => setVideoDur(e.currentTarget.duration || 0)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            setVideoDur(Number.isFinite(d) && d > 0 ? d : 0);
+          }}
+          onDurationChange={(e) => {
+            const d = e.currentTarget.duration;
+            setVideoDur(Number.isFinite(d) && d > 0 ? d : 0);
+          }}
+          onSeeked={(e) => {
+            if (!seekingRef.current) setVideoTime(e.currentTarget.currentTime);
+          }}
           onPlay={() => setVideoPlaying(true)}
           onPause={() => setVideoPlaying(false)}
           onEnded={() => setVideoPlaying(false)}
         />
       ) : mediaSrc ? (
-        <img src={mediaSrc} alt="" className="max-h-full max-w-full object-contain" draggable={false} />
+        <img
+          src={mediaSrc}
+          alt=""
+          className={`pointer-events-none relative z-[1] h-full w-full ${
+            courseFullscreen ? "object-cover" : "object-contain"
+          }`}
+          draggable={false}
+        />
       ) : (
-        <div className="text-8xl">🔭</div>
+        <div className="relative z-[1] text-8xl">🔭</div>
+      )}
+      {/* Captures Pad/Electron touch so seek works above <video>. Disabled while classroom gate CTA is up. */}
+      {!classroomGateOpen && (
+        <div
+          className="absolute inset-0 z-[3] touch-none"
+          aria-hidden
+          onPointerDown={onGesturePointerDown}
+          onPointerUp={onGesturePointerUp}
+          onPointerCancel={() => {
+            swipeOrigin.current = null;
+          }}
+        />
       )}
       {remain > 0 && (
-        <div className="absolute top-4 right-4 rounded-2xl bg-orange-500 px-4 py-2 text-xl font-black text-white shadow-lg">
+        <div
+          className={`pointer-events-none absolute top-3 right-3 z-[4] rounded-xl px-3 py-1 text-sm font-black text-white shadow ${
+            pageLocked ? "bg-rose-600/95" : "bg-orange-500/90"
+          }`}
+        >
+          {pageLocked ? "锁定 " : ""}
           {remain >= 60
             ? `${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}`
             : `${remain}s`}
         </div>
       )}
+      {pageLocked && lockSkippable && (
+        <div className="absolute top-3 left-3 z-[9] flex max-w-[min(90%,20rem)] flex-col gap-1">
+          <button
+            type="button"
+            className="rounded-full bg-amber-400 px-4 py-2 text-sm font-black text-[#1a4d45] shadow-lg active:scale-95"
+            onClick={requestSkipLock}
+          >
+            提前结束锁定
+          </button>
+          <p className="rounded-lg bg-black/45 px-2 py-1 text-[11px] font-bold text-white">
+            孩子都做完了再点 · 不必等满倒计时
+          </p>
+        </div>
+      )}
+      {pendingWaypoint && (
+        <div className="absolute inset-0 z-[8] flex items-center justify-center bg-black/40 px-6">
+          <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl bg-[#1a4d45] px-6 py-5 text-white shadow-xl">
+            <p className="text-center text-sm font-bold">
+              请遥控小布米到「{WAYPOINT_LABEL[pendingWaypoint]}」
+            </p>
+            <button
+              type="button"
+              className="rounded-full bg-white px-8 py-3 text-base font-black text-[#1a4d45] active:scale-95"
+              onClick={confirmWaypoint}
+            >
+              {waypointConfirmLabel(pendingWaypoint)}
+            </button>
+          </div>
+        </div>
+      )}
+      {pendingClick && !pendingWaypoint && (
+        <div
+          className={`absolute inset-0 z-[8] flex items-center justify-center px-6 ${
+            pendingClick.kind === "dialog" ? "bg-black/45" : "bg-black/40"
+          }`}
+        >
+          <div
+            className={`flex w-full max-w-md flex-col items-center gap-3 rounded-2xl px-6 py-5 shadow-xl ${
+              pendingClick.kind === "dialog"
+                ? "bg-white text-[#1a4d45]"
+                : "bg-[#1a4d45] text-white"
+            }`}
+          >
+            <p className="text-center text-base font-black">{pendingClick.label}</p>
+            <button
+              type="button"
+              className={`rounded-full px-8 py-3 text-base font-black active:scale-95 ${
+                pendingClick.kind === "dialog"
+                  ? "bg-[#1a4d45] text-white"
+                  : "bg-white text-[#1a4d45]"
+              }`}
+              onClick={confirmClick}
+            >
+              {pendingClick.label}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 
-  const leftWing = moreOpen ? (
-    <div className="flex max-w-[42vw] flex-wrap items-center justify-end gap-1.5 sm:max-w-none">
+  const videoSeekRow = (dark: boolean) =>
+    isVideo ? (
+      <div className="mb-1 flex touch-none items-center gap-2">
+        <button
+          type="button"
+          className={`flex h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-full px-2 text-xs font-black ${
+            dark ? "bg-white/15 text-white" : "bg-[#f7f8f3] text-[#1a4d45]"
+          } disabled:opacity-40`}
+          disabled={videoDur <= 0}
+          aria-label={`快退${VIDEO_SKIP_SEC}秒`}
+          title={`快退 ${VIDEO_SKIP_SEC} 秒`}
+          onClick={() => {
+            skipVideo(-VIDEO_SKIP_SEC);
+            if (courseFullscreen) bumpFsChrome();
+          }}
+        >
+          <RotateCcw size={16} />
+          {VIDEO_SKIP_SEC}
+        </button>
+        <span className={`w-10 shrink-0 font-mono text-[10px] ${dark ? "text-white/80" : "text-[#6d7a74]"}`}>
+          {formatClock(videoTime)}
+        </span>
+        <VideoSeekTrack
+          time={videoTime}
+          duration={videoDur}
+          disabled={videoDur <= 0}
+          dark={dark}
+          onSeekStart={() => {
+            seekingRef.current = true;
+            videoWasPlayingRef.current = Boolean(videoRef.current && !videoRef.current.paused);
+            if (courseFullscreen) bumpFsChrome();
+          }}
+          onSeek={(ratio) => {
+            if (videoDur > 0) setVideoTime(ratio * videoDur);
+            seekVideo(ratio);
+          }}
+          onSeekEnd={(ratio) => {
+            seekVideo(ratio, { resume: videoWasPlayingRef.current });
+            seekingRef.current = false;
+            if (courseFullscreen) bumpFsChrome();
+          }}
+        />
+        <span className={`w-10 shrink-0 text-right font-mono text-[10px] ${dark ? "text-white/80" : "text-[#6d7a74]"}`}>
+          {formatClock(videoDur)}
+        </span>
+        <button
+          type="button"
+          className={`flex h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-full px-2 text-xs font-black ${
+            dark ? "bg-white/15 text-white" : "bg-[#f7f8f3] text-[#1a4d45]"
+          } disabled:opacity-40`}
+          disabled={videoDur <= 0}
+          aria-label={`快进${VIDEO_SKIP_SEC}秒`}
+          title={`快进 ${VIDEO_SKIP_SEC} 秒`}
+          onClick={() => {
+            skipVideo(VIDEO_SKIP_SEC);
+            if (courseFullscreen) bumpFsChrome();
+          }}
+        >
+          {VIDEO_SKIP_SEC}
+          <RotateCw size={16} />
+        </button>
+      </div>
+    ) : null;
+
+  const cueButtons = (
+    <div className="flex flex-wrap items-center justify-center gap-1.5">
       {TEACHER_CUES.map((c) => (
         <button
           key={c.id}
           type="button"
           title={CUE_LABEL[c.id]}
-          className="min-h-11 rounded-full bg-[#d7efe4] px-3 py-2 text-sm font-bold text-[#1a4d45]"
-          onClick={() => cueRobot(c.id)}
+          className={`min-h-11 rounded-full px-3 py-2 text-sm font-bold ${
+            courseFullscreen ? "bg-white text-[#1a4d45]" : "bg-[#d7efe4] text-[#1a4d45]"
+          }`}
+          onClick={() => {
+            cueRobot(c.id);
+            if (courseFullscreen) bumpFsChrome();
+          }}
         >
           {c.icon} {CUE_LABEL[c.id]}
         </button>
       ))}
     </div>
-  ) : (
-    <div className="hidden min-w-[1px] sm:block sm:min-w-[8rem]" />
   );
 
-  const rightWing = moreOpen ? (
-    <div className="flex max-w-[48vw] flex-wrap items-center gap-1.5 sm:max-w-none">
+  const walkButtons = (
+    <div className="flex flex-wrap items-center justify-center gap-1.5">
       {(
         [
+          ["forward", "前进"],
+          ["back", "后退"],
           ["left", "左转"],
           ["right", "右转"],
         ] as const
@@ -963,96 +1642,180 @@ export function TqCoursePlayer({
         <button
           key={dir}
           type="button"
-          className="min-h-11 touch-none rounded-xl bg-[#d7efe4] px-2.5 py-2 text-sm font-black text-[#1a4d45] select-none"
+          className={`min-h-11 touch-none select-none rounded-xl px-2.5 py-2 text-sm font-black ${
+            courseFullscreen ? "bg-white text-[#1a4d45]" : "bg-[#d7efe4] text-[#1a4d45]"
+          }`}
           {...bindWalkPointer(dir)}
         >
           {label}
         </button>
       ))}
+      <button
+        type="button"
+        className="min-h-11 rounded-xl bg-[#fdeaea] px-2.5 py-2 text-sm font-black text-[#b54747]"
+        onClick={() => haltWalk("已停下")}
+      >
+        停下
+      </button>
     </div>
-  ) : (
-    <div className="hidden min-w-[1px] sm:block sm:min-w-[8rem]" />
   );
+
+  const leftWing = moreOpen ? cueButtons : <div className="hidden min-w-[1px] sm:block sm:min-w-[8rem]" />;
+  const rightWing = moreOpen ? walkButtons : <div className="hidden min-w-[1px] sm:block sm:min-w-[8rem]" />;
+
+  const btnGhost = courseFullscreen
+    ? "bg-white text-[#1a4d45]"
+    : "bg-[#f7f8f3] text-[#1a4d45]";
 
   const centerTransport = (
     <div className="flex shrink-0 items-center justify-center gap-2 sm:gap-3">
       <button
         type="button"
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f7f8f3] text-[#1a4d45] disabled:opacity-40"
+        className={`flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40 ${btnGhost}`}
         disabled={idx === 0}
         aria-label="上一页"
         onClick={() => {
           setMoreOpen(false);
           go(idx - 1);
+          if (courseFullscreen) bumpFsChrome();
         }}
       >
         <ChevronLeft />
       </button>
       <button
         type="button"
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1a4d45] text-white shadow-lg"
+        className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0d3d36] text-white shadow-lg"
         title={paused ? "从当前进度继续" : "暂停（保留进度）"}
         aria-label={paused ? "播放" : "暂停"}
-        onClick={() => togglePlayPause()}
+        onClick={() => {
+          togglePlayPause();
+          if (courseFullscreen) bumpFsChrome();
+        }}
       >
         {paused || (isVideo && !videoPlaying) ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
       </button>
       <button
         type="button"
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f7f8f3] text-[#1a4d45] disabled:opacity-40"
-        disabled={idx >= pages.length - 1}
+        className={`flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40 ${btnGhost}`}
+        disabled={idx >= pages.length - 1 || pageLocked}
         aria-label="下一页"
+        title={pageLocked ? "锁定等待中" : "下一页"}
         onClick={() => {
           setMoreOpen(false);
           go(idx + 1);
+          if (courseFullscreen) bumpFsChrome();
         }}
       >
         <ChevronRight />
       </button>
-      <button
-        type="button"
-        className={`flex h-12 w-12 items-center justify-center rounded-full ${moreOpen ? "bg-[#1a4d45] text-white" : "bg-[#f7f8f3] text-[#1a4d45]"}`}
-        aria-label="更多动作"
-        aria-expanded={moreOpen}
-        onClick={() => setMoreOpen((v) => !v)}
-      >
-        <MoreHorizontal />
-      </button>
-      <button
-        type="button"
-        className={`flex h-12 w-12 items-center justify-center rounded-full ${courseFullscreen ? "bg-[#1a4d45] text-white" : "bg-[#f7f8f3] text-[#1a4d45]"}`}
-        aria-label={courseFullscreen ? "退出全屏" : "课件全屏"}
-        title={courseFullscreen ? "退出全屏" : "课件全屏"}
-        onClick={() => {
-          void applyCourseFullscreen(!courseFullscreen);
-        }}
-      >
-        {courseFullscreen ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
-      </button>
-      {courseFullscreen && (
+      {courseFullscreen ? (
         <button
           type="button"
-          className="flex h-12 min-w-12 items-center justify-center rounded-full bg-rose-500 px-3 text-sm font-black text-white shadow-lg"
-          aria-label="急停"
-          title="急停"
-          onClick={doEmergency}
+          className="flex h-12 min-w-12 items-center justify-center gap-1 rounded-full bg-white px-3 text-sm font-black text-[#1a4d45] shadow"
+          aria-label="退出全屏"
+          title="退出全屏"
+          onClick={() => void applyCourseFullscreen(false)}
         >
-          急停
+          <Minimize2 size={18} />
+          退出
         </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            className={`flex h-12 w-12 items-center justify-center rounded-full ${
+              moreOpen ? "bg-[#1a4d45] text-white" : btnGhost
+            }`}
+            aria-label="更多动作"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <MoreHorizontal />
+          </button>
+          <button
+            type="button"
+            className={`flex h-12 w-12 items-center justify-center rounded-full ${btnGhost}`}
+            aria-label="课件全屏"
+            title="课件全屏"
+            onClick={() => {
+              void applyCourseFullscreen(true);
+            }}
+          >
+            <Maximize2 size={20} />
+          </button>
+        </>
       )}
     </div>
   );
 
+  const chromeBody = (
+    <>
+      {videoSeekRow(courseFullscreen)}
+      {!isVideo && !courseFullscreen ? (
+        <div className="mb-1.5 flex items-center gap-2">
+          <span className="w-10 shrink-0 font-mono text-[10px] text-[#6d7a74]">{idx + 1}</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1a4d45]/15">
+            <div
+              className="h-full rounded-full bg-[#1a4d45]"
+              style={{ width: `${((idx + 1) / Math.max(1, pages.length)) * 100}%` }}
+            />
+          </div>
+          <span className="w-10 shrink-0 text-right font-mono text-[10px] text-[#6d7a74]">{pages.length}</span>
+        </div>
+      ) : null}
+
+      <div
+        className={`flex flex-wrap items-center justify-center gap-2 sm:flex-nowrap sm:gap-3 ${
+          courseFullscreen ? "mx-auto w-fit max-w-[100%] px-1 py-1" : ""
+        }`}
+      >
+        {!courseFullscreen && leftWing}
+        {centerTransport}
+        {!courseFullscreen && rightWing}
+      </div>
+
+      {/* Fullscreen: cues always; walk behind toggle to keep bar short. */}
+      {courseFullscreen && (
+        <div className="mt-1.5 flex flex-col items-center gap-1.5 px-1">
+          {cueButtons}
+          <button
+            type="button"
+            className={`min-h-10 rounded-full px-4 text-sm font-black ${
+              fsWalkOpen ? "bg-white text-[#1a4d45]" : "bg-white/20 text-white"
+            }`}
+            aria-expanded={fsWalkOpen}
+            onClick={() => {
+              setFsWalkOpen((v) => !v);
+              bumpFsChrome();
+            }}
+          >
+            {fsWalkOpen ? "收起行走" : "行走"}
+          </button>
+          {fsWalkOpen ? walkButtons : null}
+        </div>
+      )}
+
+      {moreOpen && !courseFullscreen && (
+        <div className="mt-1.5 flex flex-col items-center gap-1">
+          <RouteBar value={audioRoute} onChange={chooseRoute} tone="light" />
+          <p className="truncate text-center text-xs text-[#6d7a74]">
+            {status}
+            {paused ? " · 已暂停" : ""}
+            {lastCueLabel ? ` · ${lastCueLabel}` : ""}
+          </p>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
-      className={`relative overflow-hidden text-[#1a4d45] ${
-        courseFullscreen
-          ? "flex min-h-[100dvh] flex-col bg-[#f7f8f3]"
-          : "min-h-[100dvh] bg-[#f7f8f3]"
+      className={`relative flex h-full min-h-0 flex-col overflow-hidden ${
+        courseFullscreen ? "bg-[#e8f4ff] text-white" : "bg-[#f7f8f3] text-[#1a4d45]"
       }`}
     >
       {!courseFullscreen && (
-        <div className="absolute top-3 right-4 left-16 z-20 flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 px-4 pt-2 pl-16">
           <h2 className="truncate text-2xl font-black">{course.title}</h2>
           <span className="shrink-0 rounded-full bg-white px-3 py-1 text-sm font-black text-[#6d7a74]">
             {idx + 1}/{pages.length}
@@ -1063,17 +1826,17 @@ export function TqCoursePlayer({
       <div
         className={
           courseFullscreen
-            ? `flex flex-1 items-center justify-center px-2 pt-2 ${moreOpen ? "pb-40" : "pb-24"}`
-            : `flex min-h-[100dvh] flex-col gap-3 px-4 pt-16 md:flex-row md:px-6 ${moreOpen ? "pb-48" : "pb-36"}`
+            ? "relative flex min-h-0 flex-1"
+            : "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-2 md:flex-row md:px-6"
         }
       >
         {mediaPane}
 
         {!courseFullscreen && (
-          <div className="flex min-h-0 w-full flex-col gap-3 md:w-[38%]">
-            <div className="flex-1 overflow-auto rounded-3xl bg-white p-5 shadow-sm">
-              <h2 className="mb-3 text-2xl font-black text-[#1a4d45]">{pageTitle(page, idx)}</h2>
-              <p className="text-lg leading-relaxed text-[#1a4d45]">
+          <div className="flex min-h-0 w-full flex-col gap-2 overflow-hidden md:w-[38%]">
+            <div className="min-h-0 flex-1 overflow-hidden rounded-3xl bg-white p-4 shadow-sm">
+              <h2 className="mb-2 text-xl font-black text-[#1a4d45]">{pageTitle(page, idx)}</h2>
+              <p className="line-clamp-4 text-base leading-relaxed text-[#1a4d45]">
                 {page.question || page.text || "看大屏幕，跟着小布米一起做。"}
               </p>
               {robotSpeakHint ? (
@@ -1087,18 +1850,20 @@ export function TqCoursePlayer({
             </div>
 
             {page.type === "互动题页" && page.options && (
-              <div className="flex flex-col gap-2">
+              <div className="flex shrink-0 flex-col gap-2">
                 {page.options.map((opt, i) => (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => {
                       setPicked(i);
+                      cutVoice();
+                      const ac = new AbortController();
+                      abortRef.current = ac;
                       const okAns = i === (page.correct ?? 0);
-                      cueRobot(okAns ? page.bumiOnCorrect || "cheer" : page.bumiOnWrong || "tear");
+                      cueRobot(okAns ? page.bumiOnCorrect || "cheer" : page.bumiOnWrong || "swing");
                       const vp = voice?.pages?.find((x) => x.index === idx);
                       const clip = okAns ? vp?.success : vp?.fail;
-                      const ac = new AbortController();
                       if (clip?.file) {
                         void playClip(mediaUrl(base, clip.file), ac.signal);
                       } else {
@@ -1106,7 +1871,7 @@ export function TqCoursePlayer({
                         if (feedback) void speakBrowser(feedback, ac.signal);
                       }
                     }}
-                    className={`rounded-2xl border-2 px-4 py-3 text-left font-bold ${
+                    className={`rounded-2xl border-2 px-4 py-2 text-left text-sm font-bold ${
                       picked === i
                         ? i === (page.correct ?? 0)
                           ? "border-emerald-700 bg-emerald-400"
@@ -1120,107 +1885,103 @@ export function TqCoursePlayer({
               </div>
             )}
 
-            {((page.duration || 0) >= 60000 || page.duration === 0) && (
+            {pageLocked && lockSkippable && (
               <button
                 type="button"
-                onClick={completeAndNext}
-                className="rounded-full bg-[#1a4d45] py-3 font-black text-white"
+                onClick={requestSkipLock}
+                className="rounded-full bg-amber-400 py-3 font-black text-[#1a4d45]"
               >
-                下一环节
+                提前结束锁定（不必等满）
+              </button>
+            )}
+            {((page.duration || 0) >= 60000 || page.duration === 0 || Boolean(page.bumi?.sequence?.length)) && (
+              <button
+                type="button"
+                disabled={pageLocked}
+                onClick={completeAndNext}
+                className="rounded-full bg-[#1a4d45] py-3 font-black text-white disabled:opacity-40"
+              >
+                {pageLocked ? `锁定中 ${remain}s` : "下一环节"}
               </button>
             )}
           </div>
         )}
       </div>
 
-      {/* Floating / fixed bottom: center fixed, wings open left/right */}
-      <div
-        className={`fixed right-0 bottom-0 left-0 z-50 px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[#1a4d45] ${
-          courseFullscreen ? "bg-transparent" : "bg-[#f7f8f3]/95 backdrop-blur-md"
-        }`}
-      >
-        {isVideo ? (
+      {courseFullscreen ? (
+        <>
+          {/* Emergency stop stays visible even when chrome is hidden. Exit lives in the bar. */}
+          <div className="pointer-events-none absolute top-0 right-0 z-[70] flex items-start gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+            <button
+              type="button"
+              className="pointer-events-auto flex h-12 min-w-12 items-center justify-center gap-1 rounded-full bg-rose-600 px-3 text-sm font-black text-white shadow-lg"
+              aria-label="急停"
+              title="急停"
+              onClick={doEmergency}
+            >
+              <Square size={14} fill="currentColor" />
+              急停
+            </button>
+          </div>
+
+          <div className="pointer-events-none absolute top-0 left-0 z-[70] p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))]">
+            <span className="inline-flex min-h-10 items-center rounded-full bg-[#1a4d45]/90 px-3 text-sm font-black text-white shadow-lg">
+              {idx + 1}/{pages.length}
+            </span>
+          </div>
+
+          {/* Soft edge hints when chrome hidden. */}
+          {!isVideo && !fsChromeVisible && (
+            <>
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-[40] w-[min(12vw,4.5rem)] bg-gradient-to-r from-[#1a4d45]/20 to-transparent" />
+              <div className="pointer-events-none absolute inset-y-0 right-0 z-[40] w-[min(12vw,4.5rem)] bg-gradient-to-l from-[#1a4d45]/20 to-transparent" />
+            </>
+          )}
+
+          {/* Fallback hot zones — disabled while classroom gate / skippable lock CTA is up. */}
+          {!fsChromeVisible && !classroomGateOpen && !(pageLocked && lockSkippable) && (
+            <>
+              <button
+                type="button"
+                aria-label="显示控制条"
+                className="absolute inset-x-[15%] top-[20%] bottom-[20%] z-[45] bg-transparent"
+                onClick={() => bumpFsChrome()}
+              />
+              <button
+                type="button"
+                aria-label="显示控制条"
+                className="absolute inset-x-0 bottom-0 z-[60] h-20 bg-transparent"
+                onClick={() => bumpFsChrome()}
+              />
+            </>
+          )}
+          {/* Tiny top-edge reveal when gates are open so chrome is still reachable. */}
+          {!fsChromeVisible && (classroomGateOpen || (pageLocked && lockSkippable)) && (
+            <button
+              type="button"
+              aria-label="显示控制条"
+              className="absolute inset-x-[30%] top-0 z-[45] h-10 bg-transparent"
+              onClick={() => bumpFsChrome()}
+            />
+          )}
+
           <div
-            className={`mb-1.5 flex items-center gap-1.5 ${
-              courseFullscreen ? "mx-auto w-full max-w-xs px-2" : "max-w-full"
+            className={`absolute inset-x-0 bottom-0 z-50 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-opacity duration-300 ${
+              fsChromeVisible
+                ? "pointer-events-auto opacity-100"
+                : "pointer-events-none opacity-0"
             }`}
           >
-            <span className="w-10 shrink-0 font-mono text-[10px] text-[#6d7a74]">
-              {formatClock(videoTime)}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1000}
-              disabled={videoDur <= 0}
-              value={videoDur > 0 ? Math.round((videoTime / videoDur) * 1000) : 0}
-              className="h-1.5 flex-1 cursor-pointer accent-[#1a4d45] disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label="视频进度"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                seekingRef.current = true;
-                videoWasPlayingRef.current = Boolean(videoRef.current && !videoRef.current.paused);
-              }}
-              onPointerUp={(e) => {
-                e.stopPropagation();
-                seekVideo(Number(e.currentTarget.value) / 1000, {
-                  resume: videoWasPlayingRef.current,
-                });
-                seekingRef.current = false;
-              }}
-              onPointerCancel={() => {
-                seekingRef.current = false;
-              }}
-              onChange={(e) => {
-                const ratio = Number(e.target.value) / 1000;
-                if (videoDur > 0) setVideoTime(ratio * videoDur);
-                if (!seekingRef.current) {
-                  seekVideo(ratio, { resume: videoWasPlayingRef.current });
-                }
-              }}
-            />
-            <span className="w-10 shrink-0 text-right font-mono text-[10px] text-[#6d7a74]">
-              {formatClock(videoDur)}
-            </span>
-          </div>
-        ) : !courseFullscreen ? (
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className="w-10 shrink-0 font-mono text-[10px] text-[#6d7a74]">{idx + 1}</span>
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1a4d45]/15">
-              <div
-                className="h-full rounded-full bg-[#1a4d45]"
-                style={{ width: `${((idx + 1) / Math.max(1, pages.length)) * 100}%` }}
-              />
+            <div className="mx-auto max-w-5xl rounded-3xl bg-[#1a4d45]/95 px-3 py-2.5 text-white shadow-2xl backdrop-blur-sm">
+              {chromeBody}
             </div>
-            <span className="w-10 shrink-0 text-right font-mono text-[10px] text-[#6d7a74]">
-              {pages.length}
-            </span>
           </div>
-        ) : null}
-
-        <div
-          className={`flex flex-wrap items-center justify-center gap-2 sm:flex-nowrap sm:gap-3 ${
-            courseFullscreen ? "mx-auto w-fit max-w-[100%] px-1 py-1" : ""
-          }`}
-        >
-          {leftWing}
-          {centerTransport}
-          {rightWing}
+        </>
+      ) : (
+        <div className="shrink-0 bg-[#f7f8f3] px-3 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] text-[#1a4d45]">
+          {chromeBody}
         </div>
-
-        {moreOpen && (
-          <div className="mt-1.5 flex flex-col items-center gap-1">
-            <RouteBar value={audioRoute} onChange={chooseRoute} />
-            {!courseFullscreen && (
-              <p className="truncate text-center text-xs text-[#6d7a74]">
-                {status}
-                {paused ? " · 已暂停" : ""}
-                {lastCueLabel ? ` · ${lastCueLabel}` : ""}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

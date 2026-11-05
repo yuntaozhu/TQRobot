@@ -46,7 +46,7 @@ export async function bumiState(): Promise<BumiState> {
 
 export async function bumiCmd(
   action: BumiActionId | number,
-  extra: { ver?: number; hor?: number } = {}
+  extra: { ver?: number; hor?: number; index?: number } = {}
 ): Promise<{
   ok: boolean;
   mode?: number;
@@ -55,11 +55,17 @@ export async function bumiCmd(
   msg?: string;
   dds_unmatched?: boolean;
 }> {
-  const body = {
+  const body: {
+    action: BumiActionId | number;
+    ver: number;
+    hor: number;
+    index?: number;
+  } = {
     action,
     ver: extra.ver ?? 0.3,
     hor: extra.hor ?? 0,
   };
+  if (extra.index !== undefined) body.index = extra.index;
   const proxied = await viaElectron("/api/cmd", { method: "POST", body, timeoutMs: 12000 });
   if (proxied) {
     if (!proxied.ok) {

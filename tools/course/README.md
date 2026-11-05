@@ -48,6 +48,17 @@ REM 2) 挂已有 resource/voice/*.mp3 → coursevoice.json（不调豆包）
 python d:\bumi\bumi\tools\course\link_coursevoice_from_mp3.py --root "F:\tqcourse\1册" --lessons 01-08
 ```
 
+## 坦克课 overlay 叠加语音（与 coursevoice 同音色）
+
+```bat
+set DOUBAO_TTS_API_KEY=...
+cd /d d:\bumi\bumi\tools\course
+python generate_overlay_voice.py --force
+REM 默认课目录 C:\course\第7册示范课\坦克机器人 ；语速 0（正常）
+```
+
+产物：`resource/overlay/*.mp3` + `overlay_manifest.json`；旧文件备份到 `_bak_时间戳/`。
+
 ## 门口欢迎语（M6）
 
 与课件同音色（豆包天才童声），替换旧「昆御府」welcome.mp3：

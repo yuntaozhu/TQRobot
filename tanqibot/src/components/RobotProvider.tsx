@@ -25,8 +25,11 @@ type RobotContextValue = {
   busy: string;
   lastMsg: string;
   connectLogs: string[];
-  connect: () => Promise<void>;
-  send: (action: BumiActionId, extra?: { ver?: number; hor?: number }) => Promise<void>;
+  connect: (opts?: { restart?: boolean }) => Promise<void>;
+  send: (
+    action: BumiActionId,
+    extra?: { ver?: number; hor?: number; index?: number }
+  ) => Promise<void>;
   standUp: () => Promise<void>;
   emergencyStop: () => Promise<void>;
 };
@@ -92,13 +95,13 @@ export function RobotProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, [poll]);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (opts?: { restart?: boolean }) => {
     setConnecting(true);
     setConnectError("");
     setConnectLogs([]);
     try {
       if (window.tanqi?.connectBumi) {
-        const r = await window.tanqi.connectBumi();
+        const r = await window.tanqi.connectBumi({ restart: Boolean(opts?.restart) });
         if (r.state) setState(r.state as BumiState);
         if (r.logs?.length) setConnectLogs(r.logs);
         if (!r.ok) {
@@ -106,7 +109,14 @@ export function RobotProvider({ children }: { children: ReactNode }) {
           setServerUp(Boolean(r.state));
           return;
         }
-        setLastMsg(r.reused ? "已连上正在运行的小布米" : "BumiServer 已启动，机器人在线");
+        const packHint = r.pack ? ` · 轴 ${r.pack}` : "";
+        setLastMsg(
+          (opts?.restart
+            ? "已按新轴模式重启 BumiServer"
+            : r.reused
+              ? "已连上正在运行的小布米"
+              : "BumiServer 已启动，机器人在线") + packHint
+        );
       } else {
         try {
           const s = await bumiState();
@@ -129,11 +139,16 @@ export function RobotProvider({ children }: { children: ReactNode }) {
     }
   }, [poll]);
 
-  const send = useCallback(async (action: BumiActionId, extra?: { ver?: number; hor?: number }) => {
-    const r = await bumiCmd(action, extra);
-    setLastMsg(r.msg || r.error || `${action}${r.skipped ? "（已跳过）" : ""}`);
-    await poll();
-  }, [poll]);
+  const send = useCallback(
+    async (action: BumiActionId, extra?: { ver?: number; hor?: number; index?: number }) => {
+      const r = await bumiCmd(action, extra);
+      const idx =
+        extra?.index !== undefined ? ` #${extra.index}` : "";
+      setLastMsg(r.msg || r.error || `${action}${idx}${r.skipped ? "（已跳过）" : ""}`);
+      await poll();
+    },
+    [poll]
+  );
 
   const emergencyStop = useCallback(async () => {
     setBusy("停止");

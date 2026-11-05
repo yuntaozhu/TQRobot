@@ -76,6 +76,19 @@ async function fetchPackage(base: string): Promise<{ course: CourseRobot; voice:
   if (!courseRes.ok) throw new Error(`缺少 courserobot.json (${courseRes.status}) · ${base}`);
   const course = (await courseRes.json()) as CourseRobot;
 
+  if (!course.preclass?.length) {
+    try {
+      const preRes = await fetch(`${base}/preclass.json`, { cache: "no-store" });
+      if (preRes.ok) {
+        const pre = (await preRes.json()) as { sequence?: CourseRobot["preclass"]; steps?: CourseRobot["preclass"] };
+        const seq = pre.sequence || pre.steps;
+        if (seq?.length) course.preclass = seq;
+      }
+    } catch {
+      /* optional */
+    }
+  }
+
   let voice: CourseVoice | null = null;
   try {
     const voiceRes = await fetch(`${base}/coursevoice.json`, { cache: "no-store" });

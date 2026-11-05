@@ -4,7 +4,9 @@ const FALLBACK: ClassroomConfig = {
   printer: { port: "", baud: 115200, density: 8, paperWidthMm: 80, continuous: true, language: "escpos" },
   tanqiApi: "https://tanqibot.up.railway.app",
   deviceToken: "tanqibot-pad",
-  ideogramApiKey: "JtAscffNsIYocMc0A4ZP6jRNxOC5I8Tvx46k3QbJMTQA9qNItjRzvYf5zabpq1IOm2EHVO-Qqd-7Vv0-NT9whw",
+  ideogramApiKey:
+    "lShslcYHjJMCnvCZiDRspmv5SrQWsK7ijocKcnJOun_REMTjfA3Jj9SFHENALXWTwomVDT49Mriv5MImexViMw",
+  bumiCmdPack: "hy0",
 };
 
 function desktop(): NonNullable<Window["tanqi"]> | null {

@@ -45,7 +45,9 @@ registerProcessor('pcm-processor', PCMProcessor);
 export function DreamPrinter() {
   const { send } = useRobot();
   const [cfg, setCfg] = useState<ClassroomConfig | null>(null);
-  const [status, setStatus] = useState("想画可以说「画出来」。打印机在右上角设置里选择。");
+  const [status, setStatus] = useState(
+    "可以说「画出来」，或直接输入「画一只猫」。生成儿童涂色线稿，可热敏打印。"
+  );
   const [text, setText] = useState("");
   const [copies, setCopies] = useState(1);
   const [panels, setPanels] = useState<Panel[]>([]);
@@ -68,11 +70,25 @@ export function DreamPrinter() {
   }, []);
 
   const cue = useCallback(
-    (action: "swing" | "cheer" | "tear") => {
-      void send(action, { ver: 0.3, hor: 0 }).catch(() => {});
+    (action: "swing" | "cheer" | "switch") => {
+      void send(action, { ver: action === "switch" ? 0 : 0.3, hor: 0 }).catch(() => {});
     },
     [send]
   );
+
+  /** When Railway chat is down, still allow「画一只猫」style text to hit Ideogram. */
+  function drawPromptFromText(raw: string): string {
+    const t = raw.trim();
+    if (!t) return "";
+    const m = t.match(
+      /^(?:请|帮我|我想|麻烦)?(?:画(?:出来|一下|个|一个|一只|一幅)?|生成(?:一张|一幅)?|作画)[:：\s]*(.+)$/u
+    );
+    if (m && m[1].trim()) return m[1].trim();
+    if (/画|线稿|打印|涂色/.test(t)) {
+      return t.replace(/^(?:请|帮我|我想|麻烦)/u, "").trim() || t;
+    }
+    return "";
+  }
 
   async function onTurn(data: DoubaoTurn) {
     const reply = (data.text_response || "").trim();
@@ -101,7 +117,7 @@ export function DreamPrinter() {
     } catch (e) {
       setPanels((p) => p.filter((x) => x.id !== id));
       setStatus(e instanceof Error ? e.message : "笔墨受阻，请稍后再试。");
-      cue("tear");
+      cue("swing");
     } finally {
       setBusy("");
     }
@@ -138,7 +154,20 @@ export function DreamPrinter() {
       const data = await doubaoChat(cfg.tanqiApi, cfg.deviceToken, prompt);
       await onTurn(data);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "小探宝走神了，请再说一次。");
+      const msg = err instanceof Error ? err.message : "小探宝走神了，请再说一次。";
+      const direct = drawPromptFromText(prompt);
+      if (direct) {
+        setStatus("对话服务暂不可用，改为直接作画…");
+        try {
+          await addPanel(direct);
+        } catch (drawErr) {
+          setStatus(drawErr instanceof Error ? drawErr.message : msg);
+        }
+      } else if (/404|Application not found/i.test(msg)) {
+        setStatus("探奇对话服务已下线（404）。请直接输入「画一只猫」等文字作画。");
+      } else {
+        setStatus(msg);
+      }
     } finally {
       flightRef.current = false;
     }
@@ -161,7 +190,11 @@ export function DreamPrinter() {
       const data = await doubaoVoice(cfg.tanqiApi, cfg.deviceToken, pcm16ToWav(pcm));
       await onTurn(data);
     } catch (err) {
-      setStatus(err instanceof Error && err.message === "SILENT" ? "请靠近麦克风再说一次。" : "小探宝走神了，请再说一次。");
+      const msg = err instanceof Error ? err.message : "";
+      if (msg === "SILENT") setStatus("请靠近麦克风再说一次。");
+      else if (/404|Application not found/i.test(msg)) {
+        setStatus("探奇对话服务已下线。请用下方文字输入「画一只猫」直接作画。");
+      } else setStatus(msg || "小探宝走神了，请再说一次。");
     } finally {
       flightRef.current = false;
     }
@@ -240,7 +273,7 @@ export function DreamPrinter() {
         )}
       </div>
 
-      <div>
+      <div className="flex min-h-0 flex-col justify-center overflow-hidden">
         <p className="text-sm font-bold text-[#6d7a74]">想画什么?</p>
         <form onSubmit={(e) => void submitText(e)} className="mt-2">
           <input

@@ -237,7 +237,7 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
       </div>
 
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-        <img src="/images/bumi.png" alt="小布米" className="mx-auto h-full max-h-full min-h-0 object-contain" />
+        <img src="/images/bumi.png" alt="小布米" className="mx-auto min-h-0 w-auto flex-1 object-contain" />
         <div className="absolute top-6 right-0 max-w-xs rounded-3xl bg-white px-4 py-3 text-base font-bold shadow-sm">
           {script}
         </div>

@@ -6,8 +6,19 @@ from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs
 
 block_cipher = None
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
-CONDA = os.path.join(os.environ.get("CONDA_PREFIX", r"C:\Users\Bati\.conda\envs\bumi"))
+_conda_env = os.environ.get("CONDA_PREFIX") or os.environ.get("BUMI_CONDA_ENV")
+if not _conda_env or not os.path.isdir(_conda_env):
+    for _cand in (
+        r"D:\Anaconda\envs\bumi",
+        r"C:\Users\Bati\.conda\envs\bumi",
+        os.path.join(os.path.expanduser("~"), ".conda", "envs", "bumi"),
+    ):
+        if os.path.isdir(_cand):
+            _conda_env = _cand
+            break
+CONDA = _conda_env or r"D:\Anaconda\envs\bumi"
 LIBS = os.path.join(CONDA, "Lib", "site-packages", "cyclonedds.libs")
+print("BumiServer.spec CONDA =", CONDA)
 
 datas = [
     (os.path.join(ROOT, "scripts", "courseware.html"), "."),
@@ -15,6 +26,14 @@ datas = [
     (os.path.join(ROOT, "scripts", "bumi_media.py"), "."),
     (os.path.join(ROOT, "scripts", "tq_logger.py"), "."),
     (os.path.join(ROOT, "bumi_control"), "bumi_control"),
+    (
+        os.path.join(ROOT, "bumi_server_high", "teach", "static"),
+        os.path.join("bumi_server_high", "teach", "static"),
+    ),
+    (
+        os.path.join(ROOT, "bumi_server_high", "configs"),
+        os.path.join("bumi_server_high", "configs"),
+    ),
 ]
 if os.path.isdir(LIBS):
     datas.append((LIBS, "cyclonedds.libs"))
@@ -41,6 +60,34 @@ hiddenimports = [
     "bumi_control.controller",
     "bumi_media",
     "tq_logger",
+    # Phase A High package
+    "bumi_server_high",
+    "bumi_server_high.main",
+    "bumi_server_high.service",
+    "bumi_server_high.core.paths",
+    "bumi_server_high.core.constants",
+    "bumi_server_high.core.runtime_log",
+    "bumi_server_high.core.server_config",
+    "bumi_server_high.core.session_fsm",
+    "bumi_server_high.core.cmd_debounce",
+    "bumi_server_high.core.watchdog",
+    "bumi_server_high.backends.base",
+    "bumi_server_high.backends.dds_high",
+    "bumi_server_high.backends.dds_high_io",
+    "bumi_server_high.backends.dds_high_mode",
+    "bumi_server_high.backends.dds_high_state",
+    "bumi_server_high.server.deps",
+    "bumi_server_high.server.app_factory",
+    "bumi_server_high.server.intent",
+    "bumi_server_high.server.routes_state",
+    "bumi_server_high.server.routes_cmd",
+    "bumi_server_high.server.routes_media",
+    "bumi_server_high.server.routes_static",
+    "bumi_server_high.teach.home_ui",
+    "bumi_server_high.teach.workbench_ui",
+    "bumi_server_high.teach.html_loader",
+    "bumi_server_high.teach.slots_handoff",
+    "bumi_server_high.teach.routes",
 ]
 for pkg in ("cyclonedds", "flask"):
     d, b, h = collect_all(pkg)

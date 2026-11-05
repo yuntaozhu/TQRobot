@@ -1,6 +1,6 @@
 {
   "name": "tanqibot",
-  "version": "0.1.8",
+  "version": "0.1.25",
   "private": true,
   "description": "探奇课堂桌面端 — 连接小布米后再进舞台剧 / 课程",
   "author": "Tanqi",
@@ -50,6 +50,8 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false,
       "signAndEditExecutable": false,
       "target": [
         {

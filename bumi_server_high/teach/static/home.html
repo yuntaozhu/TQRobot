@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Bumi Control</title>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="Bumi"/>
+<meta name="theme-color" content="#0f766e"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png"/>
+<link rel="icon" type="image/svg+xml" href="/icon.svg"/>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #14201c;
+  --mute: #4d5c57;
+  --paper: #eef3f0;
+  --line: #b9c9c2;
+  --teal: #0f766e;
+  --teal-deep: #0d5c56;
+  --teal-soft: #ccfbf1;
+  --ok: #15803d;
+  --danger: #b91c1c;
+  --warn: #a16207;
+  --blue: #0284c7;
+  --green: #15803d;
+  --orange: #c2410c;
+  --red: #b91c1c;
+  --dim: #4d5c57;
+  --text: #14201c;
+  --card: #ffffff;
+  --border: #b9c9c2;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --display: "Segoe UI Semibold", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: 17px;
+  color: var(--ink);
+  background:
+    radial-gradient(1400px 700px at 0% -10%, #d8f3ec 0%, transparent 55%),
+    radial-gradient(1000px 600px at 100% 0%, #e4eef8 0%, transparent 50%),
+    linear-gradient(180deg, #f7faf8 0%, #e8efeb 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+.bg-grid {
+  background-image:
+    linear-gradient(rgba(15,118,110,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15,118,110,.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+a { color: var(--teal); }
+
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 14px;
+  padding: 14px 18px 18px;
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  padding-left: max(18px, env(safe-area-inset-left));
+  padding-right: max(18px, env(safe-area-inset-right));
+}
+
+.top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px 20px;
+  align-items: stretch;
+}
+.brand-title {
+  font-family: var(--display);
+  font-size: clamp(1.8rem, 2.4vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+}
+.brand-title em { font-style: normal; color: var(--teal); }
+.brand-sub { margin-top: 6px; font-size: 15px; color: var(--mute); }
+
+.teach-cta {
+  display: flex; flex-direction: column; justify-content: center;
+  min-width: min(360px, 100%);
+  padding: 16px 22px;
+  border-radius: 16px;
+  text-decoration: none; color: #fff;
+  background: linear-gradient(135deg, var(--teal), var(--teal-deep));
+  border: 1px solid var(--teal);
+  box-shadow: 0 10px 28px rgba(15,118,110,.22);
+}
+.teach-cta strong { font-family: var(--display); font-size: 1.25rem; }
+.teach-cta span { margin-top: 4px; font-size: 14px; opacity: .92; }
+
+#modeBusyBanner {
+  display: none;
+  font-size: 16px; font-weight: 700;
+  padding: 12px 16px; border-radius: 12px;
+  background: #fff7ed; border: 1px solid #fdba74; color: #9a3412;
+}
+#hwWarnBanner {
+  display: none;
+  font-size: 16px; font-weight: 700;
+  padding: 12px 16px; border-radius: 12px;
+  margin-bottom: 4px;
+}
+#hwWarnBanner.warn { display: block; background: #fff7ed; border: 1px solid #fb923c; color: #9a3412; }
+#hwWarnBanner.critical { display: block; background: #fef2f2; border: 1px solid #f87171; color: #991b1b; }
+
+.main {
+  display: grid;
+  grid-template-columns: 1.05fr 1.2fr;
+  gap: 16px;
+  min-height: 0;
+  align-items: stretch;
+}
+@media (min-width: 1280px) {
+  .main { grid-template-columns: 1fr 1.15fr 0.95fr; }
+}
+@media (max-width: 900px) {
+  .top { grid-template-columns: 1fr; }
+  .main { grid-template-columns: 1fr; }
+}
+
+.col {
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0;
+}
+.col-log { min-height: 220px; }
+@media (min-width: 1280px) {
+  .col-ops { grid-column: 2; }
+  .col-log { grid-column: 3; grid-row: 1; }
+  .main { display: grid; grid-template-columns: 1fr 1.15fr 0.95fr; }
+}
+
+.panel {
+  background: rgba(255,255,255,.88);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(20,32,28,.06);
+  padding: 16px 18px;
+}
+.panel.fill {
+  flex: 1;
+  display: flex; flex-direction: column; min-height: 0;
+}
+
+.conn-bar {
+  display: flex; align-items: center; gap: 14px;
+  background: rgba(255,255,255,.92);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.conn-dot { width: 14px; height: 14px; border-radius: 999px; background: #94a3b8; flex-shrink: 0; }
+.conn-dot.off { background: #94a3b8; }
+.conn-dot.robot { background: var(--ok); box-shadow: 0 0 0 5px rgba(21,128,61,.18); }
+.conn-dot.http-only { background: var(--warn); box-shadow: 0 0 0 5px rgba(161,98,7,.15); }
+.conn-dot.lost { background: var(--danger); box-shadow: 0 0 0 5px rgba(185,28,28,.15); }
+.conn-info { flex: 1; min-width: 0; }
+#conn-title { font-size: 17px; font-weight: 800; }
+#conn-sub { font-size: 14px; color: var(--mute); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#conn-time { font-size: 14px; color: var(--mute); flex-shrink: 0; }
+
+.sbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+@media (max-width: 640px) { .sbar { grid-template-columns: repeat(2, 1fr); } }
+.scard {
+  background: #fff; border: 1px solid var(--line);
+  border-radius: 14px; padding: 14px 10px; text-align: center; min-height: 92px;
+}
+.scard .v {
+  font-size: clamp(1.25rem, 1.8vw, 1.7rem);
+  font-weight: 800; font-family: var(--display);
+  line-height: 1.15; white-space: pre-line;
+}
+.scard .l { font-size: 14px; color: var(--mute); margin-top: 6px; font-weight: 600; }
+.sconnected .v, .smode1 .v { color: var(--ok); }
+.smode26 .v, .sbatt-low .v { color: var(--danger); }
+@keyframes modeFlash { 0% { filter: brightness(1.2); } 100% { filter: brightness(1); } }
+.mode-changed { animation: modeFlash .4s ease-out; }
+
+.imu {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  margin-top: 12px; text-align: center; font-size: 14px; color: var(--mute);
+}
+.imu .i {
+  border: 1px solid var(--line); background: #fff;
+  border-radius: 12px; padding: 10px 8px; font-weight: 600;
+}
+.imu .val { margin-top: 6px; font-weight: 700; color: var(--ink); font-size: 15px; word-break: break-all; }
+
+.param {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto 1fr auto;
+  align-items: center; gap: 10px 12px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.92);
+  border-radius: 16px; padding: 14px 16px; font-size: 16px; font-weight: 600;
+}
+@media (max-width: 720px) {
+  .param { grid-template-columns: auto 1fr auto; }
+}
+.param label { color: var(--mute); }
+.param input[type=range] { width: 100%; accent-color: var(--teal); height: 28px; }
+.param .pv { min-width: 2.4rem; text-align: center; font-size: 18px; font-weight: 800; font-family: var(--display); }
+
+.section-label {
+  font-size: 15px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--mute); margin: 0 0 12px;
+}
+.sec { margin: 0; }
+.btns { display: grid; gap: 10px; }
+.btns.col2 { grid-template-columns: 1fr 1fr; }
+.btns.col3 { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 520px) {
+  .btns.col3 { grid-template-columns: 1fr 1fr; }
+}
+
+.btn, .btn.system, .btn.walk, .btn.danger, .btn.preset, .btn.teach {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 70px;
+  border-radius: 14px; border: 1px solid var(--line); background: #fff;
+  font-weight: 700; font-size: 17px; font-family: inherit;
+  cursor: pointer; transition: .12s; padding: 12px 10px; color: var(--ink);
+}
+.btn:hover { border-color: var(--teal); }
+.btn:active { transform: scale(.98); }
+.btn:disabled { opacity: .4; pointer-events: none; }
+.btn .nm { font-size: 17px; line-height: 1.2; }
+.btn .ic { display: none; }
+.btn.system { border-color: #94a3b8; }
+.btn.walk { border-color: #38bdf8; background: #f0f9ff; }
+.btn.danger { border-color: #fca5a5; background: #fef2f2; }
+.btn.preset { border-color: #99f6e4; background: #f0fdfa; min-height: 64px; font-size: 16px; }
+.btn.preset .nm { font-size: 16px; }
+.btn.teach {
+  border-color: var(--teal); background: var(--teal-soft);
+  text-decoration: none; min-height: 76px; width: 100%;
+}
+.teach-box {
+  border: 1px solid rgba(15,118,110,.35); background: rgba(204,251,241,.4);
+  border-radius: 14px; padding: 14px;
+}
+.teach-hint { font-size: 15px; color: var(--mute); line-height: 1.55; margin-bottom: 12px; }
+
+.llm { display: flex; gap: 10px; }
+.llm input {
+  flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px 16px; font-size: 17px; outline: none; font-family: inherit;
+}
+.llm input:focus { border-color: var(--teal); }
+.llm button {
+  background: var(--teal); color: #fff; border: none; border-radius: 14px;
+  padding: 14px 22px; font-size: 17px; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.llm-hint { font-size: 14px; color: var(--mute); line-height: 1.45; }
+
+.log-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.log-bar .btn { flex: 1; min-width: 140px; min-height: 52px; }
+.log {
+  flex: 1; min-height: 180px; max-height: none; overflow: auto;
+  font-size: 13px; line-height: 1.45;
+  font-family: ui-monospace, Consolas, monospace;
+  background: #14201c; color: #d7e5df; border-radius: 14px; padding: 12px 14px;
+}
+.foot { margin-top: 10px; font-size: 14px; color: var(--mute); }
+.foot a { color: var(--teal); font-weight: 600; }
+
+.modal {
+  display: none; position: fixed; inset: 0; background: rgba(20,32,28,.55);
+  z-index: 99; align-items: center; justify-content: center; padding: 16px;
+}
+.modal.on { display: flex; }
+.modal .box {
+  background: #fff; border: 1px solid #fecaca; border-radius: 18px;
+  padding: 26px; max-width: 420px; width: 100%; text-align: center;
+  box-shadow: 0 20px 50px rgba(0,0,0,.15);
+}
+.modal .box h2 { margin: 0 0 10px; font-family: var(--display); font-size: 1.35rem; color: var(--danger); }
+.modal .box p { font-size: 17px; line-height: 1.5; }
+.modal .acts { display: flex; gap: 12px; justify-content: center; margin-top: 18px; }
+.modal .yes, .modal .no {
+  border: none; border-radius: 12px; padding: 14px 22px; font-weight: 800;
+  font-size: 16px; cursor: pointer; font-family: inherit; min-width: 110px;
+}
+.modal .yes { background: var(--danger); color: #fff; }
+.modal .no { background: #eef3f0; color: var(--ink); }
+</style>
+</head>
+<body class="bg-grid">
+<div class="app">
+  <header class="top">
+    <div>
+      <div class="brand-title">Bumi <em>Control</em></div>
+      <div class="brand-sub">HighController · 9550 · 全屏电脑 / 平板布局</div>
+    </div>
+    <a href="/teach" target="_blank" rel="noopener" class="teach-cta"
+      onclick="window.open('/teach','bumi_teach','noopener,noreferrer,width=1200,height=960');return false;">
+      <strong>示教工作台</strong>
+      <span>新窗口打开 · 本页继续看状态</span>
+    </a>
+  </header>
+
+  <div id="modeBusyBanner">模式操作进行中（回准备/就绪）…请稍候，勿连点准备/起身</div>
+  <div id="hwWarnBanner" role="alert"></div>
+
+  <div class="main">
+    <div class="col col-status">
+      <div class="conn-bar" id="conn-bar">
+        <div class="conn-dot off" id="conn-dot"></div>
+        <div class="conn-info">
+          <div class="ci-title" id="conn-title">搜索机器人...</div>
+          <div class="ci-sub" id="conn-sub">等待 DDS 连接</div>
+        </div>
+        <div class="conn-time" id="conn-time">--:--:--</div>
+      </div>
+
+      <div class="panel">
+        <div class="sbar">
+          <div class="scard" id="sc-mode"><div class="v">--</div><div class="l">Mode</div></div>
+          <div class="scard" id="sc-batt"><div class="v">--%</div><div class="l">电量</div></div>
+          <div class="scard" id="sc-pose"><div class="v">--</div><div class="l">姿态</div></div>
+          <div class="scard" id="sc-err"><div class="v">--</div><div class="l">错误</div></div>
+        </div>
+        <div class="imu">
+          <div class="i">加速度<div class="val" id="im-acc">--</div></div>
+          <div class="i">角速度<div class="val" id="im-gyr">--</div></div>
+          <div class="i">四元数<div class="val" id="im-quat">--</div></div>
+        </div>
+      </div>
+
+      <div class="param">
+        <label>速度</label>
+        <input type="range" id="ver" min="-1" max="1" step="0.05" value="0.3">
+        <div class="pv" id="ver-v">0.3</div>
+        <label>转向</label>
+        <input type="range" id="hor" min="-1" max="1" step="0.05" value="0">
+        <div class="pv" id="hor-v">0.0</div>
+      </div>
+
+      <div class="panel">
+        <div class="llm">
+          <input type="text" id="llm-in" placeholder="说「站起来」「挥手」「走路0.3」…"
+            onkeydown="if(event.key==='Enter')llmSend()">
+          <button onclick="llmSend()">发送</button>
+        </div>
+        <div class="llm-hint" style="margin-top:10px">挥手 · 握手 · 欢呼 · 擦泪 · 起身 · 躺下 · 走路 · 舞蹈 · 停止 · 使能 · 准备 · 示教</div>
+      </div>
+    </div>
+
+    <div class="col col-ops">
+      <section class="panel sec">
+        <div class="section-label">系统</div>
+        <div class="btns col2">
+          <button class="btn system" onclick="send('start',0,0)"><span class="nm">使能</span></button>
+          <button class="btn system" data-mode-op="1" onclick="send('switch',0,0)"><span class="nm">准备</span></button>
+          <button class="btn system" data-mode-op="1" onclick="recoverPrepare(false)" style="grid-column:1/-1"><span class="nm">软回准备</span></button>
+          <button class="btn danger" data-mode-op="1" onclick="recoverPrepare(true)" style="grid-column:1/-1"><span class="nm">扶稳强制回准备</span></button>
+          <button class="btn system" onclick="send('default',0,0)" style="grid-column:1/-1"><span class="nm">停止</span></button>
+        </div>
+      </section>
+
+      <section class="panel sec">
+        <div class="section-label">运动 · 需确认</div>
+        <div class="btns col2">
+          <button class="btn walk" onclick="sendCaution('walk')"><span class="nm">走路</span></button>
+          <button class="btn walk" onclick="sendCaution('run')"><span class="nm">跑步</span></button>
+          <button class="btn danger" data-mode-op="1" onclick="sendCaution('falltostand')"><span class="nm">起身</span></button>
+          <button class="btn danger" data-mode-op="1" onclick="sendCaution('standtofall')"><span class="nm">躺下</span></button>
+          <button class="btn system" data-mode-op="1" onclick="recoverPrepare(false)" style="grid-column:1/-1"><span class="nm">站立准备 / 示教就绪</span></button>
+        </div>
+      </section>
+
+      <section class="panel sec">
+        <div class="section-label">预设动作</div>
+        <div class="btns col3">
+          <button class="btn preset" onclick="sendCaution('swing')"><span class="nm">挥手</span></button>
+          <button class="btn preset" onclick="sendCaution('shake')"><span class="nm">握手</span></button>
+          <button class="btn preset" onclick="sendCaution('cheer')"><span class="nm">欢呼</span></button>
+          <button class="btn preset" onclick="sendCaution('tear')"><span class="nm">擦泪</span></button>
+          <button class="btn preset" onclick="sendCaution('dance')"><span class="nm">舞蹈1</span></button>
+          <button class="btn preset" onclick="sendCaution('dance1')"><span class="nm">舞蹈2</span></button>
+          <button class="btn preset" onclick="sendCaution('dance2')"><span class="nm">舞蹈3</span></button>
+        </div>
+      </section>
+
+      <section class="panel sec">
+        <div class="section-label" style="color:var(--teal-deep)">示教</div>
+        <div class="teach-box">
+          <div class="teach-hint">示教在独立窗口打开；本页继续显示 Mode / 姿态。仅准备(1)且站立时可录播。</div>
+          <a class="btn teach" href="/teach" target="_blank" rel="noopener"
+            onclick="window.open('/teach','bumi_teach','noopener,noreferrer,width=1200,height=960');return false;">
+            <span class="nm">打开示教工作台</span>
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <div class="col col-log">
+      <div class="panel fill">
+        <div class="log-bar">
+          <button class="btn system" type="button" onclick="copyAllLogs()"><span class="nm">复制全部日志</span></button>
+          <button class="btn system" type="button" onclick="downloadAllLogs()"><span class="nm">下载全部日志</span></button>
+        </div>
+        <div class="log" id="log"></div>
+        <div class="foot">
+          <a href="/api/log/download">下载</a> ·
+          <a href="/api/diag">/api/diag</a>
+          <span id="log-meta"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h2>确认操作</h2>
+    <p id="modal-msg"></p>
+    <div class="acts">
+      <button class="no" onclick="closeModal()">取消</button>
+      <button class="yes" id="modal-go">确认</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+let lastMode=-1, lastConnState='unknown', pollFails=0, modeOpBusy=false, lastForceFailed=false;
+function fmt(v,d){return v!=null?Number(v).toFixed(d):'--'}
+function getV(){return parseFloat(document.getElementById('ver').value)||0}
+function getH(){return parseFloat(document.getElementById('hor').value)||0}
+function applyModeOpBusy(busy){
+  modeOpBusy=!!busy;
+  document.querySelectorAll('[data-mode-op]').forEach(function(el){
+    el.disabled=modeOpBusy||lastForceFailed;
+  });
+  var b=document.getElementById('modeBusyBanner');
+  if(b) b.style.display=modeOpBusy?'block':'none';
+}
+
+document.getElementById('ver').oninput=function(){document.getElementById('ver-v').textContent=this.value}
+document.getElementById('hor').oninput=function(){document.getElementById('hor-v').textContent=this.value}
+
+function now(){return new Date().toLocaleTimeString()}
+
+function setConn(state,title,sub){
+  let dot=document.getElementById('conn-dot');
+  let bar=document.getElementById('conn-bar');
+  dot.className='conn-dot '+state;
+  document.getElementById('conn-title').textContent=title;
+  document.getElementById('conn-sub').textContent=sub;
+  document.getElementById('conn-time').textContent=now();
+  if(state===lastConnState) return;
+  lastConnState=state;
+  bar.style.filter='brightness(1.5)';
+  setTimeout(function(){bar.style.filter=''},300);
+}
+
+/* ── Scheme D teach library (index slots) ── */
+const TEACH_SLOTS=[
+  {index:1,name:"举手"},{index:2,name:"请起立"},{index:3,name:"请上前来"},
+  {index:4,name:"停止"},{index:5,name:"我不知道"},{index:6,name:"拥抱"},
+  {index:7,name:"碰拳"},{index:8,name:"抱起物品"},{index:9,name:"向你保证"},
+  {index:10,name:"请看左边"},{index:11,name:"小手背后"},{index:12,name:"大家好再见"},
+  {index:13,name:"自我介绍"},{index:14,name:"你真棒"},{index:15,name:"请来这里"},
+  {index:16,name:"请看右边"},{index:17,name:"鼓掌"},{index:18,name:"不可以错误"},
+  {index:19,name:"请看这里"},{index:20,name:"听声音"},{index:21,name:"请安静坐下"},
+  {index:22,name:"双手交叉胸前"},{index:23,name:"双手外展"},{index:24,name:"单手加油"},
+  {index:25,name:"摸脑袋"},{index:26,name:"双手叠放身前"},{index:27,name:"指向老师"},
+  {index:28,name:"双手捂眼"},{index:29,name:"单手禁止摆手"},{index:30,name:"认真观察委屈"},
+  {index:31,name:"双手加油"}
+];
+const TEACH_STATUS_KEY="bumi_teach_status_v1";
+function loadTeachStatus(){
+  try{return JSON.parse(localStorage.getItem(TEACH_STATUS_KEY)||"{}")}catch(e){return {}}
+}
+function saveTeachStatus(m){localStorage.setItem(TEACH_STATUS_KEY,JSON.stringify(m||{}))}
+function slotMeta(i){return TEACH_SLOTS.find(s=>s.index===i)||{index:i,name:"槽"+i}}
+function getTeachIndex(){
+  let el=document.getElementById("teach-slot");
+  return el?parseInt(el.value,10)||1:1;
+}
+function onTeachSlotChange(){
+  let i=getTeachIndex(),m=slotMeta(i);
+  document.getElementById("teach-cur").textContent="当前：#"+i+" · "+m.name+"（保存/播放都进此槽）";
+  renderTeachLib();
+}
+function initTeachUI(){
+  let sel=document.getElementById("teach-slot");
+  if(!sel)return;
+  sel.innerHTML=TEACH_SLOTS.map(s=>'<option value="'+s.index+'">#'+String(s.index).padStart(2,"0")+" · "+s.name+"</option>").join("");
+  sel.value="11";
+  onTeachSlotChange();
+}
+function renderTeachLib(){
+  let box=document.getElementById("teach-lib");
+  if(!box)return;
+  let st=loadTeachStatus(),cur=getTeachIndex();
+  box.innerHTML=TEACH_SLOTS.map(s=>{
+    let s0=st[s.index]||{};
+    let label=s0.passed?"已通过":(s0.played?"已试播":(s0.saved?"已保存":"未录"));
+    let cls=s0.passed?"ok":(s0.saved||s0.played?"saved":"");
+    let active=s.index===cur?" active":"";
+    return '<div class="teach-item'+active+'"><span class="idx">'+String(s.index).padStart(2,"0")+'</span>'
+      +'<span class="nm">'+s.name+'</span><span class="st '+cls+'">'+label+'</span>'
+      +'<button onclick="selectTeachSlot('+s.index+')">选中</button>'
+      +'<button onclick="playTeachIndex('+s.index+')">播放</button></div>';
+  }).join("");
+}
+function selectTeachSlot(i){
+  document.getElementById("teach-slot").value=String(i);
+  onTeachSlotChange();
+}
+function markStatus(i,patch){
+  let st=loadTeachStatus();
+  st[i]=Object.assign({},st[i]||{},patch,{updatedAt:new Date().toISOString()});
+  saveTeachStatus(st);renderTeachLib();
+}
+async function send(action,ver,hor,index){
+  ver=ver??getV();hor=hor??getH();
+  let body={action:action,ver:ver,hor:hor};
+  if(index!==undefined&&index!==null) body.index=index;
+  // 主页「停止」= 显式急停，busy 时也要打断模式操作
+  if(action==="default"||action===17) body.emergency=true;
+  try{
+    let r=await fetch('/api/cmd',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)})
+    let d=await r.json()
+    let extra=(index!==undefined&&index!==null)?(" index="+index):"";
+    let tip=d.msg?(" · "+d.msg):(d.error?(" · "+d.error):"");
+    addLog((d.ok?"✓ ":"✗ ")+action+extra+(d.mode!=null?(" mode="+d.mode):"")+tip,d.ok?"#4caf50":"#f44336");
+    if(!d.ok && d.leg_blocked) addLog("请先关机复位清腿错，勿反复起身/开录","#f44336");
+    if(!d.ok && d.dds_unmatched) addLog("链路断开：只开一个 BumiServer / 检查 VONETS","#ffb74d");
+    if(!d.ok) console.warn(d.error||d.msg)
+    return d
+  }catch(e){addLog("✗ "+action+" "+e,"#f44336");console.error(e);return {ok:false}}
+}
+async function recoverPrepare(force){
+  force=!!force;
+  if(modeOpBusy){addLog("模式操作进行中，请稍候","#ffb74d");return}
+  if(lastForceFailed){addLog("强制失败粘滞：请关机断电复位，勿连点","#f44336");return}
+  if(force){
+    document.getElementById('modal-msg').textContent='扶稳强制回准备\n⚠️ 双手扶住机身！短时失能会摔倒。';
+    document.getElementById('modal-go').onclick=async function(){
+      closeModal();
+      await doTeachReadyHome({force:true});
+    };
+    document.getElementById('modal').classList.add('on');
+    return;
+  }
+  let d=await doTeachReadyHome({});
+  if(d&&d.leg_blocked){
+    addLog("腿错过高：请先关机复位清腿错，勿反复点","#f44336");
+    return;
+  }
+  if(d&&d.need_stand_up && !d.ok){
+    addLog("平躺：自动起身并回准备…","#4dd0e1");
+    d=await doTeachReadyHome({doStand:true});
+  }
+  if(d&&d.force_failed){
+    addLog("强制失败：请关机断电复位，勿继续连点","#f44336");
+    return;
+  }
+  if(d&&d.need_force_disable){
+    const go=await homeCautionAsync('软切失败：站立但走路(2)\n⚠️ 请双手扶住机身！确认后短时失能再回准备。');
+    if(go){
+      d=await doTeachReadyHome({force:true});
+      if(d&&d.force_failed) addLog("强制失败：请关机断电复位","#f44336");
+    }
+  }
+}
+async function doRecoverPrepare(force){
+  return doTeachReadyHome({force:!!force});
+}
+async function doTeachReadyHome(opts){
+  opts=opts||{};
+  const force=!!opts.force, doStand=!!opts.doStand;
+  applyModeOpBusy(true);
+  addLog((force?"扶稳强制":(doStand?"起身+":"软"))+"示教就绪…","#4dd0e1");
+  try{
+    const r=await fetch('/api/teach_ready',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({force_disable:force,do_stand:doStand})});
+    const d=await r.json();
+    addLog((d.ok?"✓ ":"✗ ")+"teach_ready mode="+d.mode+" pose="+(d.pose||"?")+(d.msg?(" · "+d.msg):""),d.ok?"#4caf50":"#f44336");
+    return d;
+  }catch(e){addLog("✗ teach_ready "+e,"#f44336");return {ok:false}}
+  finally{
+    try{
+      const s=await fetchState();
+      applyModeOpBusy(!!(s&&s.mode_op_busy));
+    }catch(_e){applyModeOpBusy(false)}
+  }
+}
+function homeCautionAsync(msg){
+  return new Promise(function(resolve){
+    document.getElementById('modal-msg').textContent=msg;
+    document.getElementById('modal-go').onclick=function(){closeModal();resolve(true)};
+    const no=document.querySelector('#modal .no')||document.getElementById('modal-cancel');
+    if(no) no.onclick=function(){closeModal();resolve(false)};
+    document.getElementById('modal').classList.add('on');
+  });
+}
+function sleepMs(ms){return new Promise(r=>setTimeout(r,ms))}
+async function fetchState(){
+  try{
+    const r=await fetch('/api/state',{cache:'no-store'});
+    return await r.json();
+  }catch(e){return null}
+}
+async function waitStandReady(maxSec){
+  // Wait until falltostand has really progressed: saw 27, or already walk(2)+standing.
+  // Do NOT treat mode=1+lying as success (that was the early-recover bug).
+  addLog("起身已发送：等待进入倒地起身(27)或站稳走路(2)…","#4dd0e1");
+  let saw27=false;
+  const n=Math.max(10, Math.floor((maxSec||90)*2));
+  for(let i=0;i<n;i++){
+    await sleepMs(500);
+    const s=await fetchState();
+    if(!s) continue;
+    const m=s.mode;
+    const pose=s.pose||"";
+    if(i%2===0||m===27||m===2){
+      addLog("起身监视 t+"+((i+1)*0.5)+"s mode="+m+(s.mode_name?("("+s.mode_name+")"):"")+" pose="+pose,"#90caf9");
+    }
+    if(m===27) saw27=true;
+    if(saw27 && m!==27){
+      // left 27 — wait standing briefly
+      if(pose==="standing" || m===2 || m===1){
+        if(pose!=="standing"){
+          addLog("已离开27，再等站稳…","#90caf9");
+          for(let j=0;j<20;j++){
+            await sleepMs(500);
+            const s2=await fetchState();
+            if(s2&&s2.pose==="standing"){addLog("已站稳 mode="+s2.mode,"#81c784");return s2;}
+          }
+        }
+        return s;
+      }
+    }
+    // Firmware sometimes skips reporting 27 in our poll window but lands on walk standing
+    if(m===2 && pose==="standing"){
+      addLog("已在走路(2)+站立，准备软回准备","#81c784");
+      return s;
+    }
+    // Only accept prepare+standing (already good for teach)
+    if(m===1 && pose==="standing"){
+      addLog("已在准备(1)+站立","#81c784");
+      return s;
+    }
+  }
+  addLog("起身监视超时，将仍尝试软回准备","#ffb74d");
+  return await fetchState();
+}
+async function afterStandRecover(){
+  await waitStandReady(90);
+  let d=await doTeachReadyHome({});
+  if(d&&d.busy){
+    addLog("回准备忙线，2s 后再试…","#ffb74d");
+    await sleepMs(2000);
+    d=await doTeachReadyHome({});
+  }
+  if(d&&d.leg_blocked){
+    addLog("腿错过高：请关机复位清腿错后再示教","#f44336");
+    return;
+  }
+  if(d&&d.force_failed){
+    addLog("强制失败：请关机断电复位，勿连点","#f44336");
+    return;
+  }
+  if(d&&!d.ok&&d.need_force_disable){
+    addLog("软切失败：请双手扶稳，确认后强制回准备","#ffb74d");
+    const go=await homeCautionAsync("软切失败：站立但走路(2)\n⚠️ 请双手扶住机身！确认后短时失能再回准备。");
+    if(go){
+      d=await doTeachReadyHome({force:true});
+      if(d&&d.force_failed) addLog("强制失败：请关机断电复位","#f44336");
+    }
+  }else if(d&&!d.ok){
+    const s=await fetchState();
+    const m=s&&s.mode, pose=s&&s.pose;
+    if(pose==="lying"||m===27){
+      addLog("起身尚未完成，继续监视后重试…","#ffb74d");
+      await waitStandReady(60);
+      d=await doTeachReadyHome({});
+    }
+  }
+  if(d&&d.ok){
+    addLog("起身流程完成：准备(1)+站立，可去示教 /teach","#81c784");
+  }else if(d&&(d.need_force_disable||d.mode===2)){
+    addLog("提示：运动区「站立准备」或「扶稳强制回准备」","#ffb74d");
+  }else{
+    addLog("未能自动回准备，请检查腿错/再点「站立准备」","#f44336");
+  }
+}
+function sendCaution(action){
+  if(modeOpBusy && (action==="falltostand"||action==="standtofall"||action==="walk"||action==="run")){
+    addLog("模式操作进行中，请稍候再点 "+action,"#ffb74d");
+    return;
+  }
+  let i=getTeachIndex(),m=slotMeta(i);
+  let info={"walk":"走路 🚶 将移动","run":"跑步 🏃 速度较快",
+    "falltostand":"起身 🦵\n⚠️ 零速度起身；站稳后自动软回准备(1)，以便示教","standtofall":"躺下 🛌\n⚠️ 机器人将躺下!",
+    "swing":"挥手 👋","shake":"握手 🤝","cheer":"欢呼 🎉",
+    "tear":"擦眼泪 😢","dance":"舞蹈1 💃","dance1":"舞蹈2 🕺",
+    "dance2":"舞蹈3 💃",
+    "startteach":"开始录制示教 🎬\n当前槽 #"+i+" "+m.name+"\n录完后请点「保存到当前槽」",
+    "playteach":"播放示教 ▶️\n槽 #"+i+" "+m.name}
+  let msg=info[action]||action
+  document.getElementById('modal-msg').textContent=msg
+  document.getElementById('modal-go').onclick=function(){
+    closeModal();
+    if(action==="playteach") playTeachSlot();
+    else if(action==="falltostand"){
+      addLog("起身脉冲发送中（约数秒）…","#4dd0e1");
+      send("falltostand",0,0).then(function(d){
+        if(d&&d.busy){addLog("起身被拒：模式操作忙","#ffb74d");return}
+        if(d&&d.msg) addLog((d.ok?"✓ ":"✗ ")+d.msg,d.ok?"#81c784":"#ffb74d");
+        if(d&&d.ok) afterStandRecover();
+        else if(d&&!d.ok) addLog("起身未站稳，可再点一次；或关掉 APP 后重试 / 断电复位","#ffb74d");
+      });
+    }else if(action==="standtofall") send("standtofall",0,0);
+    else send(action);
+  }
+  document.getElementById('modal').classList.add('on')
+}
+function closeModal(){document.getElementById('modal').classList.remove('on')}
+async function saveTeachSlot(){
+  let i=getTeachIndex(),m=slotMeta(i);
+  let d=await send("saveteach",0,0,i);
+  if(d&&d.ok){markStatus(i,{saved:true});addLog("已保存示教 → #"+i+" "+m.name,"#4dd0e1")}
+}
+async function playTeachSlot(){return playTeachIndex(getTeachIndex())}
+async function playTeachIndex(i){
+  selectTeachSlot(i);
+  let m=slotMeta(i);
+  let d=await send("playteach",0.3,0,i);
+  if(d&&d.ok){markStatus(i,{played:true});addLog("播放示教 → #"+i+" "+m.name,"#4dd0e1")}
+}
+function markTeachPassed(){
+  let i=getTeachIndex(),m=slotMeta(i);
+  markStatus(i,{saved:true,played:true,passed:true});
+  addLog("标记通过 → #"+i+" "+m.name,"#81c784");
+}
+function exportTeachRegistry(){
+  let st=loadTeachStatus();
+  let rows=TEACH_SLOTS.map(s=>({
+    index:s.index,name:s.name,
+    saved:Boolean(st[s.index]&&st[s.index].saved),
+    played:Boolean(st[s.index]&&st[s.index].played),
+    passed:Boolean(st[s.index]&&st[s.index].passed),
+    updatedAt:(st[s.index]&&st[s.index].updatedAt)||null
+  }));
+  let blob=new Blob([JSON.stringify({version:1,robot:"bumi",slots:rows},null,2)],{type:"application/json"});
+  let a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="teach-registry-"+new Date().toISOString().slice(0,10)+".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  addLog("已导出示教对照表 JSON","#4dd0e1");
+}
+initTeachUI();
+
+async function llmSend(){
+  let inp=document.getElementById('llm-in'),txt=inp.value.trim()
+  if(!txt)return;inp.value=''
+  try{
+    let r=await fetch('/api/llm',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({text:txt})})
+    let d=await r.json()
+    addLog(d.ok?('💬 '+txt+' → '+d.msg):('❌ '+txt+' → 未识别'),d.ok?'#4caf50':'#f44336')
+  }catch(e){}
+}
+
+function addLog(msg,color){
+  let l=document.getElementById('log')
+  l.innerHTML+='<div style="color:'+(color||'#888')+'">'+msg+'</div>'
+  l.scrollTop=l.scrollHeight
+}
+
+let pollCount=0
+async function poll(){
+  try{
+    let r=await fetch('/api/state',{signal:AbortSignal.timeout(3000)}),s=await r.json()
+    if(!s.ok){pollFails++;return}
+    pollFails=0;
+    let nowConnected=s.connected===true;
+    let m=s.mode,mn=s.mode_name||'?';
+    lastForceFailed=!!s.force_failed;
+    applyModeOpBusy(!!s.mode_op_busy);
+
+    var hwEl=document.getElementById('hwWarnBanner');
+    if(hwEl){
+      var hw=s.hw_warn;
+      if(hw && hw.active && hw.headline){
+        hwEl.className=hw.level==='critical'?'critical':'warn';
+        hwEl.textContent=hw.headline;
+        hwEl.style.display='';
+      }else{
+        hwEl.className='';
+        hwEl.textContent='';
+        hwEl.style.display='none';
+      }
+    }
+
+    // ── Connection status ──
+    if(nowConnected && m>=0){
+      setConn('robot',
+        '🟢 机器人已连接 · Mode '+m+' ('+mn+')',
+        '电池 '+s.battery+'% · DDS 通信正常 @ 500Hz');
+    }else if(nowConnected){
+      setConn('robot',
+        '🟢 DDS 已连接',
+        '等待状态数据...');
+    }else if(m>=0 && (s.frames||0)>0){
+      setConn('http-only',
+        '🟡 状态暂停 · 最后 Mode '+m+' ('+mn+')',
+        '只开一个 BumiServer。关掉多余黑窗口后刷新本页');
+    }else{
+      setConn('http-only',
+        '🟡 仅 Web 服务 · 机器人离线',
+        '等待 Bumi 开机，并连接 VONETS 热点');
+    }
+
+    // ── Mode ──
+    let mc=document.getElementById('sc-mode');
+    let modeClass='sconnected';
+    if(m==26) modeClass='smode26';
+    else if(m==1||m==0||m==27) modeClass='smode1';
+    else if(m==30) modeClass='';
+    mc.className='scard '+modeClass;
+    mc.querySelector('.v').textContent=m+'\n'+mn;
+    if(lastMode>=0&&m!==lastMode){
+      mc.classList.add('mode-changed');
+      setTimeout(function(){mc.classList.remove('mode-changed')},400);
+      addLog('Mode '+lastMode+' → '+m+' ('+mn+')','var(--blue)');
+      if(m==26) addLog('PROTECTION! Robot may have fallen','var(--red)');
+      if(m==27) addLog('Standing up...','var(--orange)');
+      if(m==8) addLog('WAVING!','var(--blue)');
+    }
+    lastMode=m;
+
+    let bc=document.getElementById('sc-batt')
+    bc.querySelector('.v').textContent=s.battery+'%'
+    var battLow=(s.hw_warn && s.hw_warn.level==='critical' && s.battery<=18) || s.battery<20
+    bc.className='scard'+(battLow?' sbatt-low':'')
+
+    let a=s.accel||[0,0,0]
+    let pose='🔄'
+    if(Math.abs(a[2])>6) pose='🦵 站立'
+    else if(Math.abs(a[0])>6) pose='🛌 平躺'
+    document.getElementById('sc-pose').querySelector('.v').textContent=pose
+
+    let ec=document.getElementById('sc-err')
+    ec.querySelector('.v').textContent=(s.arm_errors||0)+'/'+(s.leg_errors||0)
+
+    document.getElementById('im-acc').textContent=fmt(a[0],1)+'/'+fmt(a[1],1)+'/'+fmt(a[2],1)
+    let g=s.gyro||[0,0,0]
+    document.getElementById('im-gyr').textContent=fmt(g[0],2)+'/'+fmt(g[1],2)+'/'+fmt(g[2],2)
+    let q=s.quat||[0,0,0,0]
+    document.getElementById('im-quat').textContent=fmt(q[0],2)+'/'+fmt(q[1],2)+'/'+fmt(q[2],2)+'/'+fmt(q[3],2)
+
+  }catch(e){
+    pollFails++;
+    if(pollFails>3){
+      setConn('lost','🔴 连接断开','服务器无响应 · 检查 PC 网络');
+    }
+  }
+  document.getElementById('conn-time').textContent=now();
+}
+
+async function pollLog(){
+  try{
+    let r=await fetch('/api/log'),d=await r.json()
+    let es=Array.isArray(d)?d:(d.entries||[])
+    if(!es.length)return
+    let meta=document.getElementById('log-meta')
+    if(meta&&!Array.isArray(d)){
+      meta.textContent=' · 内存'+(d.count||es.length)+'/'+(d.ring_max||'?')+' · 运行'+(d.uptime_sec||0)+'s'
+    }
+    let l=document.getElementById('log'),html=''
+    for(let e of es.slice(-120)){
+      let c='#666'
+      if(e.msg.startsWith('>>>')) c='var(--orange)'
+      if(e.msg.startsWith('💬')||e.msg.startsWith('HTTP ')||e.msg.startsWith('SYS ')) c='var(--blue)'
+      if(e.msg.includes('Mode')) c='var(--green)'
+      if(e.msg.includes('FAIL')||e.msg.includes('readers=0')||e.msg.includes('BUG')||e.msg.includes('WARN')) c='var(--red)'
+      if(e.msg.includes('SUCCESS')) c='var(--green)'
+      if(e.msg.includes('DDS_MATCH')||e.msg.startsWith('SNAP')||e.msg.startsWith('SEND')||e.msg.startsWith('CDR')) c='#90caf9'
+      if(e.msg.includes('DIAG_COPY')||e.msg.includes('HINT')) c='var(--orange)'
+      html+='<div><span class="t">'+e.t+'</span><span style="color:'+c+'">'+e.msg+'</span></div>'
+    }
+    l.innerHTML=html;l.scrollTop=l.scrollHeight
+  }catch(e){}
+}
+async function copyAllLogs(){
+  try{
+    let r=await fetch('/api/log/full')
+    let d=await r.json()
+    if(!d.ok||!d.text){addLog('复制失败：无日志','#f44336');return}
+    await navigator.clipboard.writeText(d.text)
+    addLog('已复制全部运行日志 '+d.chars+' 字'+(d.meta&&d.meta.truncated?'（已截尾）':''),'#4dd0e1')
+  }catch(e){addLog('复制失败 '+e,'#f44336')}
+}
+function downloadAllLogs(){
+  addLog('开始下载全部日志…','#4dd0e1')
+  window.location.href='/api/log/download'
+}
+setInterval(poll,500);poll();
+setInterval(pollLog,2000);pollLog()
+</script>
+</body>
+</html>

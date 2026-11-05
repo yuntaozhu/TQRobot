@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-const CHECKS = [
+const STAND_CHECKS = [
   "机器人面朝上平躺在平坦地面",
   "脚底和周围 2 米内没有杂物、没有人",
   "地面不打滑",
@@ -14,21 +14,38 @@ export function StandConfirmModal({
   busy,
   onClose,
   onConfirm,
+  title = "起身前安全确认",
+  subtitle = "未确认场地时不要起身。未站稳前，迎宾保持锁定。",
+  checks = STAND_CHECKS,
+  confirmLabel = "确认起身",
+  busyLabel = "起身中…",
+  checkboxLabel = "我已现场确认以上条件，允许发送一次起身指令",
 }: {
   open: boolean;
   busy: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  title?: string;
+  subtitle?: string;
+  checks?: string[];
+  confirmLabel?: string;
+  busyLabel?: string;
+  checkboxLabel?: string;
 }) {
   const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    if (!open) setOk(false);
+  }, [open]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a4d45]/30 p-4">
       <div className="w-full max-w-lg rounded-[28px] bg-white p-6 text-[#1a4d45]">
-        <h2 className="text-2xl font-black">起身前安全确认</h2>
-        <p className="mt-2 text-sm text-[#6d7a74]">未确认场地时不要起身。未站稳前，迎宾保持锁定。</p>
+        <h2 className="text-2xl font-black">{title}</h2>
+        <p className="mt-2 text-sm text-[#6d7a74]">{subtitle}</p>
         <ul className="mt-4 space-y-3 text-base">
-          {CHECKS.map((c) => (
+          {checks.map((c) => (
             <li key={c} className="flex gap-2">
               <span>●</span>
               {c}
@@ -42,7 +59,7 @@ export function StandConfirmModal({
             checked={ok}
             onChange={(e) => setOk(e.target.checked)}
           />
-          我已现场确认以上条件，允许发送一次起身指令
+          {checkboxLabel}
         </label>
         <div className="mt-6 flex gap-3">
           <button
@@ -62,7 +79,7 @@ export function StandConfirmModal({
             disabled={!ok || busy}
             onClick={onConfirm}
           >
-            {busy ? "起身中…" : "确认起身"}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

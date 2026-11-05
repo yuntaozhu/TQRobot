@@ -44,3 +44,27 @@ option {
   background: #fff;
   color: var(--tb-ink);
 }
+
+input[type="range"].seek-bar {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2.75rem;
+  background: transparent;
+  touch-action: none;
+}
+
+input[type="range"].seek-bar::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(26, 77, 69, 0.22);
+}
+
+input[type="range"].seek-bar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  border-radius: 999px;
+  background: #1a4d45;
+}

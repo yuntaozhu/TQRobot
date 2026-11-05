@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("tanqi", {
-  connectBumi: () => ipcRenderer.invoke("tanqi:connectBumi"),
+  connectBumi: (payload) => ipcRenderer.invoke("tanqi:connectBumi", payload || {}),
   bumiFetch: (payload) => ipcRenderer.invoke("tanqi:bumiFetch", payload),
   procLogs: () => ipcRenderer.invoke("tanqi:procLogs"),
   appendLog: (payload) => ipcRenderer.invoke("tanqi:appendLog", payload),

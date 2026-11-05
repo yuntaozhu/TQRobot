@@ -1,0 +1,21 @@
+# BumiServer High classroom bridge (port 9550). Low/RL → bumi_runtime.
+mode: real_high
+port: 9550
+
+# Runtime: use Python 3.11 (field/conda env `bumi`). 3.14 is not supported.
+python_runtime: "3.11"
+
+# Leg-fault gate (≥10/13 motors with error):
+#   true  — field recording default: still allow stand / teach_ready / startteach
+#           (sticky firmware flags otherwise block class prep; APP bypasses this)
+#   false — classroom demo safety: hard-reject stand/startteach until power-cycle
+# Env BUMI_IGNORE_LEG_GATE overrides (1/0/true/false). playteach never hard-blocked by legs.
+ignore_leg_gate: true
+
+# Hardware warn thresholds (UI banner + DIAG). Env overrides:
+#   BUMI_MOTOR_TEMP_WARN / BUMI_BATT_WARN / BUMI_BATT_HARD / BUMI_HW_BLOCK_STAND
+motor_temp_warn: 75
+batt_warn: 20
+batt_hard: 18
+# false = warn-only (default, field recording); true = hard-refuse stand/teach_ready
+hw_block_stand: false

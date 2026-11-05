@@ -14,6 +14,8 @@ export type ClassroomConfig = {
   ideogramApiKey: string;
   /** Doubao seed-tts-2.0 API key — same voice as course MP3s. */
   doubaoTtsApiKey?: string;
+  /** Walk DDS axes pack: z0x | hy0 | x0z */
+  bumiCmdPack?: "z0x" | "hy0" | "x0z";
 };
 
 export type ClassroomPatch = Omit<Partial<ClassroomConfig>, "printer"> & {
@@ -21,12 +23,13 @@ export type ClassroomPatch = Omit<Partial<ClassroomConfig>, "printer"> & {
 };
 
 export type TanqiApi = {
-  connectBumi: () => Promise<{
+  connectBumi: (payload?: { restart?: boolean }) => Promise<{
     ok: boolean;
     reused?: boolean;
     error?: string;
     logs?: string[];
     state?: BumiStateLike;
+    pack?: string;
   }>;
   bumiFetch: (payload: {
     method?: string;

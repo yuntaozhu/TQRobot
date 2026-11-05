@@ -42,10 +42,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [coursePlayer, setCourseFullscreen]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#f7f8f3] text-[#1a4d45]">
+    <div
+      className={`flex h-dvh flex-col overflow-hidden text-[#1a4d45] ${
+        hideChrome ? "bg-[#e8f4ff]" : "bg-[#f7f8f3]"
+      }`}
+    >
       {!hideChrome && (
         <header className="z-40 flex shrink-0 items-center gap-3 bg-[#f7f8f3] px-4 py-3">
-          <img src="/images/bumi.png" alt="" className="h-10 w-10 rounded-full object-cover" />
+          <img src="/images/logo.png" alt="" className="h-12 w-12 rounded-2xl object-contain" />
           <h1 className="min-w-0 flex-1 truncate text-xl font-black">探奇课堂</h1>
           {live ? (
             <span className="text-sm font-bold text-[#1a4d45]">● 已连接</span>
@@ -80,7 +84,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         className={`flex min-h-0 flex-1 flex-col ${
-          lockScreen ? "overflow-hidden" : "overflow-y-auto"
+          lockScreen
+            ? "overflow-hidden [&>*]:flex [&>*]:min-h-0 [&>*]:flex-1 [&>*]:flex-col [&>*]:overflow-hidden"
+            : "overflow-y-auto"
         } ${coursePlayer ? "px-0 py-0" : "px-4 py-2"}`}
       >
         {children}

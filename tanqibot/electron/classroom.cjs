@@ -13,8 +13,9 @@ function configPath() {
   return path.join(dataDir(), "classroom.json");
 }
 
+/** Ideogram API key — https://developer.ideogram.ai/ideogram-api/api-overview */
 const BUILTIN_IDEOGRAM_KEY =
-  "JtAscffNsIYocMc0A4ZP6jRNxOC5I8Tvx46k3QbJMTQA9qNItjRzvYf5zabpq1IOm2EHVO-Qqd-7Vv0-NT9whw";
+  "lShslcYHjJMCnvCZiDRspmv5SrQWsK7ijocKcnJOun_REMTjfA3Jj9SFHENALXWTwomVDT49Mriv5MImexViMw";
 
 function defaultConfig() {
   return {
@@ -31,6 +32,8 @@ function defaultConfig() {
     ideogramApiKey: BUILTIN_IDEOGRAM_KEY,
     /** Optional Doubao seed-tts key (same as course voice). Env DOUBAO_TTS_API_KEY wins. */
     doubaoTtsApiKey: "",
+    /** Walk axes: hy0=[hor,ver,0]; z0x=[hor,0,ver]; x0z=[ver,0,hor] (SDK). */
+    bumiCmdPack: "hy0",
   };
 }
 
@@ -39,11 +42,22 @@ function loadConfig() {
   try {
     const raw = fs.readFileSync(configPath(), "utf8");
     const parsed = JSON.parse(raw);
-    return {
+    const merged = {
       ...fallback,
       ...parsed,
       printer: { ...fallback.printer, ...(parsed.printer || {}) },
     };
+    // 0.1.17 defaulted to z0x (forward on dead axes[2]). Soft-migrate to hy0
+    // unless user already picked x0z / hy0. Re-select z0x in settings if needed.
+    if (merged.bumiCmdPack === "z0x" && !parsed.bumiCmdPackPinned) {
+      merged.bumiCmdPack = "hy0";
+      try {
+        fs.writeFileSync(configPath(), JSON.stringify({ ...merged, bumiCmdPackPinned: false }, null, 2), "utf8");
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    return merged;
   } catch {
     return fallback;
   }
@@ -55,6 +69,10 @@ function saveConfig(partial) {
     ...(partial || {}),
     printer: { ...loadConfig().printer, ...((partial && partial.printer) || {}) },
   };
+  // Explicit pack choice from settings — do not soft-migrate away.
+  if (partial && partial.bumiCmdPack) {
+    next.bumiCmdPackPinned = true;
+  }
   fs.mkdirSync(dataDir(), { recursive: true });
   fs.writeFileSync(configPath(), JSON.stringify(next, null, 2), "utf8");
   return next;
@@ -274,8 +292,6 @@ async function printBitmap(payload) {
   return writeCom(cfg.printer.port, cfg.printer.baud, buf);
 }
 
-const IDEOGRAM_SITE = "https://tanqi.minervaedu.app";
-
 function explainNet(e, what) {
   const cause = e && e.cause;
   const raw = [e && e.message, cause && cause.code, cause && cause.message].filter(Boolean).join(" ");
@@ -290,6 +306,14 @@ function explainNet(e, what) {
   return new Error(`${what}失败：${e && e.message ? e.message : raw || String(e)}`);
 }
 
+function explainIdeogramHttp(status, body) {
+  const snippet = String(body || "").slice(0, 160);
+  if (status === 401) return new Error("Ideogram Key 无效或已过期，请更新 Key。");
+  if (status === 402) return new Error("Ideogram 额度不足或需充值。");
+  if (status === 429) return new Error("Ideogram 请求太频繁，请稍后再试。");
+  return new Error(`出图失败 ${status}: ${snippet}`);
+}
+
 async function fetchTimeout(url, opts, ms) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms);
@@ -300,49 +324,85 @@ async function fetchTimeout(url, opts, ms) {
   }
 }
 
-function proxiedMediaUrl(url) {
-  try {
-    const u = new URL(url);
-    if (u.hostname === "api.ideogram.ai") return `${IDEOGRAM_SITE}/ideogram-proxy${u.pathname}${u.search}`;
-    if (u.hostname === "ideogram.ai" || u.hostname.endsWith(".ideogram.ai")) {
-      return `${IDEOGRAM_SITE}/ideogram-img${u.pathname}${u.search}`;
-    }
-  } catch (_) {}
-  return url;
+/** Kid coloring-book line art → thermal printer friendly (thick B/W contours). */
+function lineArtPrompt(prompt) {
+  const subject = String(prompt || "").trim() || "a cute cartoon animal";
+  return [
+    "Kids coloring-book page for ages 4-8, cute cartoon.",
+    "Black ink outlines ONLY on pure white background.",
+    "Thick continuous contour lines, simple shapes, big friendly character,",
+    "clear silhouette, generous white space, single centered subject.",
+    "NO grayscale, NO shading, NO hatching, NO gradients, NO filled black areas,",
+    "NO cluttered background, NO text, NO letters, NO watermark, NO color.",
+    `Subject: ${subject}`,
+  ].join(" ");
 }
 
-function lineArtForm(prompt, seed) {
-  const style =
-    "Children coloring-book line art, black and white cartoon outlines, thick clean contours, pure white background.";
-  const constraints = "CRITICAL: NO TEXT, NO LETTERS, NO WATERMARK, no shading, no grayscale fill.";
-  const fd = new FormData();
-  fd.append("text_prompt", `${style} Scenario: ${prompt}. ${constraints}`);
-  fd.append("resolution", "1024x1024");
-  fd.append("rendering_speed", "TURBO");
-  if (seed != null) fd.append("seed", String(seed));
-  return fd;
-}
-
+/**
+ * Ideogram v2 direct — https://developer.ideogram.ai/ideogram-api/api-overview
+ * Prefer JSON generate; fall back to multipart then legacy v1.
+ */
 async function generateIdeogram(prompt, seed) {
   const cfg = loadConfig();
   const apiKey = (process.env.IDEOGRAM_API_KEY || BUILTIN_IDEOGRAM_KEY || cfg.ideogramApiKey || "").trim();
   if (!apiKey) throw new Error("Ideogram Key 未配置。");
-  const endpoints = [
-    `${IDEOGRAM_SITE}/ideogram-proxy/v1/ideogram-v4/generate`,
-    "https://api.ideogram.ai/v1/ideogram-v4/generate",
-  ];
+
+  const fullPrompt = lineArtPrompt(prompt);
+  const headers = { "Api-Key": apiKey };
+  const attempts = [];
+
+  attempts.push(async () => {
+    const body = {
+      prompt: fullPrompt,
+      size: "1024x1024",
+      magic_prompt: "off",
+      quality: "medium",
+      num_images: 1,
+    };
+    if (seed != null) body.seed = Number(seed);
+    return fetchTimeout(
+      "https://api.ideogram.ai/v2/image/generate/ideogram-4-5",
+      { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      90000
+    );
+  });
+
+  attempts.push(async () => {
+    const fd = new FormData();
+    fd.append("prompt", fullPrompt);
+    fd.append("size", "1024x1024");
+    fd.append("magic_prompt", "off");
+    fd.append("quality", "medium");
+    fd.append("num_images", "1");
+    if (seed != null) fd.append("seed", String(seed));
+    return fetchTimeout(
+      "https://api.ideogram.ai/v2/image/generate/ideogram-4-5",
+      { method: "POST", headers, body: fd },
+      90000
+    );
+  });
+
+  attempts.push(async () => {
+    const fd = new FormData();
+    fd.append("text_prompt", fullPrompt);
+    fd.append("resolution", "1024x1024");
+    fd.append("rendering_speed", "TURBO");
+    if (seed != null) fd.append("seed", String(seed));
+    return fetchTimeout(
+      "https://api.ideogram.ai/v1/ideogram-v4/generate",
+      { method: "POST", headers, body: fd },
+      90000
+    );
+  });
+
   let last = null;
   let data = null;
-  for (const endpoint of endpoints) {
+  for (const run of attempts) {
     try {
-      const res = await fetchTimeout(
-        endpoint,
-        { method: "POST", headers: { "Api-Key": apiKey }, body: lineArtForm(prompt, seed) },
-        90000
-      );
+      const res = await run();
       const text = await res.text();
       if (!res.ok) {
-        last = new Error(`出图失败 ${res.status}: ${text.slice(0, 160)}`);
+        last = explainIdeogramHttp(res.status, text);
         continue;
       }
       data = JSON.parse(text);
@@ -355,7 +415,7 @@ async function generateIdeogram(prompt, seed) {
   const url = data?.data?.[0]?.url;
   if (!url) throw new Error("Ideogram 没有返回图片地址");
   try {
-    const img = await fetchTimeout(proxiedMediaUrl(url), {}, 60000);
+    const img = await fetchTimeout(url, {}, 60000);
     if (!img.ok) throw new Error(`图片下载失败 ${img.status}`);
     const buf = Buffer.from(await img.arrayBuffer());
     const mime = img.headers.get("content-type") || "image/png";
@@ -366,7 +426,7 @@ async function generateIdeogram(prompt, seed) {
 }
 
 async function fetchDataUrl(url) {
-  const img = await fetchTimeout(proxiedMediaUrl(url), {}, 60000);
+  const img = await fetchTimeout(url, {}, 60000);
   if (!img.ok) throw new Error(`下载失败 ${img.status}`);
   const buf = Buffer.from(await img.arrayBuffer());
   const mime = img.headers.get("content-type") || "image/png";

@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
+const { sendFileWithRange } = require("./httpRange.cjs");
 
 const DEFAULT_ROOT = "C:\\course";
 
@@ -105,12 +106,7 @@ function startCourseServer() {
           return;
         }
         const ext = path.extname(file).toLowerCase();
-        res.setHeader("Content-Type", MIME[ext] || "application/octet-stream");
-        res.setHeader("Access-Control-Allow-Origin", "*");
-        fs.createReadStream(file).on("error", () => {
-          res.statusCode = 500;
-          res.end("read error");
-        }).pipe(res);
+        sendFileWithRange(req, res, file, MIME[ext] || "application/octet-stream");
       } catch (e) {
         res.statusCode = 500;
         res.end(String(e));

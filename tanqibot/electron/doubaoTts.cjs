@@ -181,7 +181,9 @@ async function synthesizeWelcome(text, opts = {}) {
 module.exports = {
   DEFAULT_WELCOME,
   VOICE_TYPE,
+  DEFAULT_SPEECH_RATE,
   synthesizeWelcome,
   resolveApiKey,
   textHash,
+  doubaoTtsToBuffer,
 };

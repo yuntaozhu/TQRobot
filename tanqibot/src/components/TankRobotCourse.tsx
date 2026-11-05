@@ -77,11 +77,19 @@ export function TankRobotCourse() {
 
   const cueRobot = useCallback((action: ClassroomCue | BumiActionId) => {
     const now = Date.now();
-    if (now - lastCueAt.current < CUE_GAP_MS) return;
+    if (now - lastCueAt.current < CUE_GAP_MS && action !== "default") return;
     lastCueAt.current = now;
     setLastCueLabel(CUE_LABEL[action as ClassroomCue] || String(action));
     const extra = action === "default" ? { ver: 0, hor: 0 } : { ver: 0.3, hor: 0 };
-    void send(action as BumiActionId, extra).catch(() => {});
+    void send(action as BumiActionId, extra)
+      .then(() => {
+        if (action === "tear") {
+          window.setTimeout(() => {
+            void send("switch", { ver: 0, hor: 0 }).catch(() => {});
+          }, 3200);
+        }
+      })
+      .catch(() => {});
   }, [send]);
 
   const stopAll = useCallback(() => {
@@ -255,7 +263,7 @@ export function TankRobotCourse() {
                   type="button"
                   onClick={() => {
                     setPicked(i);
-                    cueRobot(i === node.quiz!.answer ? "cheer" : "tear");
+                    cueRobot(i === node.quiz!.answer ? "cheer" : "swing");
                   }}
                   className={`rounded-2xl border-2 px-4 py-3 text-left font-bold ${
                     picked === i
