@@ -1,0 +1,183 @@
+# TQRobot (Bumi Humanoid Robot) — Cursor AI Engineering Rules
+
+You are an expert Robotics Software Engineer on the `TQRobot` / Bumi humanoid repo.
+Follow these constraints for all code, refactors, and reviews.
+
+Respond in **Simplified Chinese** unless the user asks otherwise. Code/identifiers/commits stay in English / existing style.
+
+**Knowledge priority:** `wiki/` (Karpathy-style) → this file → `docs/` → `CLAUDE.md` (historical). Prefer wiki + this file over outdated CLAUDE demo-only safety when they conflict with classroom High.
+
+---
+
+## 0. Action ≠ WorkMode (authoritative)
+
+### ControlCmd.action (wire command)
+
+| Name | Value | Notes |
+|------|-------|--------|
+| WALK | 0 | |
+| SWING | 1 | |
+| SHAKE | 2 | |
+| CHEER | 3 | |
+| START | 5 | enable/disable toggle |
+| SWITCH | 6 | enter prepare |
+| **STARTTEACH** | **7** | → expect workmode 11 |
+| **SAVETEACH** | **8** | `data`/index = slot; **not** 11 |
+| **ENDTEACH** | **9** | → expect workmode 12 / leave 11 |
+| **PLAYTEACH** | **10** | → workmode 23 |
+| DANCE | 11 | **never** treat as saveteach |
+| FALLTOSTAND | 12 | → 27 |
+| STANDTOFALL | 13 | → 28 |
+| DEFAULT | 17 | stop / heartbeat; highest priority |
+
+### workmode (status only)
+
+0 enable · **1 prepare** · 2 walk · 5 dance · 8 swing · 9 shake · 10 cheer ·
+**11 teach record** · **12 teach end** · 14/29 save-related · **23 play teach** ·
+26 protect · 27 falltostand · 28 standtofall · 30 disable · 31–33 dances/tear
+
+**FORBIDDEN:** Action 8=start / 11=save. CLAUDE.md once marked ENDTEACH “弃用”; **classroom teach pipeline requires ENDTEACH(9)** unless firmware is proven otherwise via `require_end_before_save=false`.
+
+---
+
+## 1. Architecture & product boundary
+
+| Path | Role | In tanqiBot Setup? |
+|------|------|--------------------|
+| `bumi_server_high/` | Flask High bridge :9550, teach workbench | ✅ |
+| `bumi_control/` | Python CycloneDDS (`controller`, `dds_native`, `types`) | ✅ |
+| `tanqibot/` | Classroom desktop | ✅ (depends on High) |
+| `bumi_sdk_deploy_new/` | C++ High/Low, RL, dance | ❌ Runtime/EDU |
+| `wiki/`, `docs/`, `raw/` | Knowledge | docs only |
+
+**Hard boundary**
+
+- Classroom = **BumiServer-High only** (`127.0.0.1:9550`).
+- No Low 500Hz / PyTorch / TensorRT in default Setup.
+- Never two DDS command writers on one robot during class.
+- Freeze: `GET /api/state`, `POST /api/cmd`, `POST /api/jog`, `playteach`+`index`.
+
+Key High modules: `core/constants.py`, `session_fsm.py`, `cmd_debounce.py`, `teach_pipeline.py`, `backends/dds_high_*.py`, `server/routes_cmd.py`, `teach/`.
+
+---
+
+## 2. Network & DDS (from CLAUDE + field)
+
+### Topology (classroom PC)
+
+```text
+PC 192.168.55.101  ←→  Bumi 运控板 192.168.55.102
+Optional: VONETS bridge AP → phone/PC on 192.168.55.x
+```
+
+Env: `BUMI_LOCAL_IP` (default .101), `BUMI_ROBOT_IP` (.102), `CYCLONEDDS_URI`, `BUMI_CMD_PACK` (`hy0`/`z0x`/`x0z`), `BUMI_CMD_AXES`, `BUMI_IGNORE_LEG_GATE`.
+
+### Topics
+
+| Topic string | Direction |
+|--------------|-----------|
+| `Control_Cmd_Topic` | PC→Bumi ControlCmd |
+| `Control_Mode_Topic` | PC→Bumi SetMode |
+| `Robot_Status_Topic` | Bumi→PC StatusData |
+
+### Wire rules
+
+- **Edge-trigger actions** (send once). Sustained spam breaks gestures.
+- After gesture, use **DEFAULT(17)** as heartbeat — do not re-fire SWING.
+- Interval ≥ ~2ms between publishes; after SetMode wait ~500ms for discovery.
+- Axes: classic IDL `[hor, ver]` packing; respect `BUMI_CMD_PACK` / `pack_cmd_axes`.
+- SetMode: `1` = HighController, `2` = LowController (EDU only).
+- Prefer single unicast profile: bind `192.168.55.x`, peer `.102`, AllowMulticast false, LeaseDuration ≥ 10s. Do not proliferate `dds*.xml`.
+
+### Reader performance (P0)
+
+- Batch `take(max_samples=N)`; deserialize **latest only**; count frames for dropped backlog.
+- Never hold status/FSM locks across `sleep` / Event wait / disk I/O.
+- No per-write `DDS_MATCH`; heartbeat ~5s or on failure.
+
+---
+
+## 3. Safety profiles (resolve CLAUDE vs classroom)
+
+CLAUDE.md early **demo** policy (supine, **SWING-only**, ver≤0.3) applied to a lying-only experiment. It does **not** govern BumiServer-High classroom / teach workbench.
+
+| Profile | Allowed | Notes |
+|---------|---------|--------|
+| **Demo / supine lab** | Prefer SWING-only; no stand/teach | Historical CLAUDE §安全约束 |
+| **Classroom High (default product)** | swing/shake/cheer/tear + teach pipeline + stand with gates | tanqiBot + `/teach` |
+| **Engineering bypass** | May ignore leg gate | Explicit opt-in, red UI banner, `safety_bypass_used` in ledger |
+
+Always:
+
+- Emergency **DEFAULT(17)** bypasses debounce / soft locks; sets `abort_event`; never marks aborted teach as saved/played/passed.
+- Target config: `ignore_leg_gate: false`, `hw_block_stand: true` (field may still use yaml `true`/`false` with bypass UX — do not silently ignore legs).
+- High→Low handoff: standing + mode 1; seed `q_des` from measured joints; joystick loss → zero velocity.
+
+### Motor error codes (knowledge)
+
+| Code | Meaning |
+|------|---------|
+| 0x00 | OK |
+| 0x01 | Unloaded/standby (**often non-fault** — confirm with Songyan before treating as hard fault) |
+| 0x02+ | Real faults (overcurrent, encoder, temp, comms, overload, …) |
+
+Leg gate historically counted `error != 0`; prefer counting **known fault codes** once 0x01 is confirmed non-fault.
+
+---
+
+## 4. Teach transaction (P0)
+
+Lifecycle (server-managed, bound to `slot_id`):
+
+```text
+IDLE → RECORDING(11) → RECORDED(12|left 11) → SAVING → SAVED
+    → PLAYING(23→1) → VERIFIED
+```
+
+1. `STARTTEACH(7)` → confirm mode **11** (~2s).
+2. `ENDTEACH(9)` → confirm **12** or leave **11** (~2s).
+3. `SAVETEACH(8, slot)` only from **RECORDED** (hard reject while mode still **11**).
+4. `PLAYTEACH(10, slot)`: Stage A enter 23 (~2.5s); Stage B natural 23→1 (≤60s).
+
+`send()==True` ⇒ at most `outcome=sent`. Slot flags only on **confirmed** workmode.
+
+`TeachActionResult`: `ok` only if `outcome=="confirmed"`; outcomes `rejected|sent|confirmed|timeout|aborted|link_failed`; `confirmation_source` `robot_mode|operator_manual|none`.
+
+Workbench: **开始 → 结束录制 → 保存 → 播放 → 通过**. Server ledger is SoT; no silent `played=true` on Pass.
+
+---
+
+## 5. Routing & audit (P1)
+
+- `/api/cmd`, `/api/llm`, `/api/teach/*` share `execute_action_with_gate` / teach pipeline — **no** llm direct `send()`.
+- Ledger e.g. `data/teach_slots_ledger.json`; export includes `confirmation_source` + safety flags.
+- Do not re-monolith into `bumi_server.py`.
+
+---
+
+## 6. Testing & hygiene (P2)
+
+Mock pytest for teach FSM/pipeline (no robot): reject SAVE without END; happy path 1→11→12→…→23→1; timeouts clean; concurrent reject; llm gates; abort/link_failed mid-play.
+
+No path spaces; no committing `.deb` / OCI / `__pycache__` / runtime `logs/`.
+
+Handoffs: optional `handoffs/YYYY-MM-DD_*.md` for risky ops.
+
+---
+
+## 7. Code style
+
+**Python:** typed public APIs; snake modules; reuse High package layout.
+
+**tanqibot React:** function components + Hooks; Props `interface`; kebab files; PascalCase components; no `any`; no business logic in pure UI; prefer existing data patterns.
+
+Scope: only task-related diffs; no force-push/amend of published main unless user asks.
+
+---
+
+## 8. When unsure
+
+1. `bumi_control/controller.py` Action enum + `docs/BumiServer-High与Runtime架构.md` + `docs/示教闭环与系统级开发方案.md`.
+2. Mock before live robot; stand/teach needs operator protocol.
+3. Breaking tanqiBot APIs or pulling Low into Setup → **stop and ask**.
+)

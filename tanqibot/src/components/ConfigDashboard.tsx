@@ -105,12 +105,20 @@ export function ConfigDashboard() {
             <span className="text-sm font-bold text-[#6d7a74]">{printerPort ? "已连接 >" : "去设置 >"}</span>
           </button>
 
-          <Link
-            href="/courses/"
-            className="mt-4 flex min-h-16 items-center justify-center rounded-full bg-[#1a4d45] text-xl font-black text-white"
-          >
-            去选课
-          </Link>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <Link
+              href="/courses/"
+              className="flex min-h-16 items-center justify-center rounded-full bg-[#1a4d45] text-xl font-black text-white"
+            >
+              去选课
+            </Link>
+            <Link
+              href="/ceremony/"
+              className="flex min-h-16 items-center justify-center rounded-full bg-[#d7efe4] text-xl font-black text-[#1a4d45]"
+            >
+              科技节
+            </Link>
+          </div>
           {standing ? null : live ? (
             <p className="mt-3 text-sm font-bold text-[#6d7a74]">站稳后再去上课和迎宾，动作会更稳。</p>
           ) : null}

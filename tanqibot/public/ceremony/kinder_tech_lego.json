@@ -1,0 +1,135 @@
+{
+  "id": "kinder_tech_lego",
+  "title": "乐高板块",
+  "version": 2,
+  "kind": "control",
+  "duration_min": [12, 16],
+  "duration_label": "约 14 分钟",
+  "summary": "星际寻宝 · 合成宇宙飞船；小布米站台助威，积木车由老师遥控。",
+  "next_station": "drone",
+  "link_gate": {
+    "require_connected": true,
+    "require_health_ok": true,
+    "require_cmd_readers": 1,
+    "block_modes": [26]
+  },
+  "jog": {
+    "enabled": true,
+    "hint": "本板块小布米多站台；必要时短距挪位，松手即停。"
+  },
+  "sound_check": {
+    "enabled": false
+  },
+  "cues": [
+    {
+      "id": "cheer",
+      "label": "加油鼓劲",
+      "group": "main",
+      "action": "cheer",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 2500,
+      "hint": "着急求助 / 开赛加油 / 领喊"
+    },
+    {
+      "id": "hello",
+      "label": "挥手示意",
+      "group": "main",
+      "action": "swing",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 2500,
+      "hint": "集合示意"
+    },
+    {
+      "id": "shake",
+      "label": "方向盘示范",
+      "group": "main",
+      "action": "shake",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 3500,
+      "hint": "训练营握方向盘示意（复用握手上肢）"
+    },
+    {
+      "id": "celebrate",
+      "label": "欢呼庆祝",
+      "group": "main",
+      "action": "cheer",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 3000,
+      "hint": "数零件 / 合成成功 / 冠军诞生"
+    },
+    {
+      "id": "panic",
+      "label": "惊慌紧张",
+      "group": "main",
+      "action": "playteach",
+      "index": 30,
+      "fallback_action": "swing",
+      "ver": 0,
+      "hor": 0,
+      "cooldown_ms": 3000,
+      "hint": "警报交棒；未录示教则挥手示意"
+    },
+    {
+      "id": "stop",
+      "label": "停止",
+      "group": "safety",
+      "action": "default",
+      "ver": 0,
+      "hor": 0,
+      "emergency": true,
+      "cooldown_ms": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "l1",
+      "title": "飞船合成计划",
+      "hint": "零件散落三星球，组建寻宝小队。",
+      "script": "小布米：冒险小队员们！飞船的零件散落在三个星球上，快帮我找回来！零件越多，飞船越厉害！\n全场：寻宝小队——出发！出发！出发！",
+      "teacher_listen": "听到主讲老师说：",
+      "next_hint": "下一步：小司机训练营",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    },
+    {
+      "id": "l2",
+      "title": "小司机训练营",
+      "hint": "介绍探险先锋号：前进 / 后退 / 停。",
+      "script": "小布米：小司机们听好啦——机器人开到星球，零件捡进筐里！时间到就停！捡得最多的队伍，就是——寻宝小冠军！",
+      "next_hint": "下一步：开赛加油",
+      "show_jog": true,
+      "primary_cue": "shake"
+    },
+    {
+      "id": "l3",
+      "title": "星际寻宝赛",
+      "hint": "每轮上台前加油；哨停后欢呼数零件。",
+      "script": "开赛按「加油鼓劲」；收尾数零件按「欢呼庆祝」。可并列冠军，保护幼儿情绪。",
+      "next_hint": "下一步：合成仪式",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    },
+    {
+      "id": "l4",
+      "title": "合成仪式",
+      "hint": "零件倒入装配池，领喊三二一合成。",
+      "script": "小布米：咒语念得越响，飞船合成得越快！飞船零件，变变变，宇宙飞船——快显形！三、二、一——合成！",
+      "next_hint": "下一步：紧急军情交棒无人机",
+      "show_jog": true,
+      "primary_cue": "celebrate"
+    },
+    {
+      "id": "l5",
+      "title": "紧急军情交棒",
+      "hint": "警报响起，交棒无人机板块。",
+      "script": "小布米：嘀嘀嘀——不好！探奇星球有危险！快！驾驶飞船出发！\n随后进入无人机板块环节一。",
+      "next_hint": "完成后切到无人机板块",
+      "show_jog": true,
+      "primary_cue": "panic"
+    }
+  ]
+}

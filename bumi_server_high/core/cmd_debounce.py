@@ -23,6 +23,7 @@ DEFAULT_COOLDOWNS: Dict[int, float] = {
     6: 1.5,   # switch / prepare
     7: 2.0,   # startteach
     8: 1.0,   # saveteach
+    9: 1.5,   # endteach
     10: 2.5,  # playteach
     12: 2.0,  # falltostand
     13: 2.0,  # standtofall

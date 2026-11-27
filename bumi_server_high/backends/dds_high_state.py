@@ -9,6 +9,7 @@ from bumi_control import MODE_NAMES, MOTOR_IDS
 from bumi_control.types import cmd_axes_len
 from bumi_server_high.core.constants import ignore_leg_gate
 from bumi_server_high.core.hw_guard import evaluate_hw_warn, hw_thresholds
+from bumi_server_high.core.leg_faults import classify_leg_motor_map
 from bumi_server_high.core.link_guard import (
     PREFLIGHT_STATUS_AGE_MAX,
     STALL_FLAT_FRAMES_S,
@@ -196,14 +197,13 @@ class DdsStateMixin:
         return None
 
     def _leg_error_detail(self) -> list:
-        """[(motor_id, error_code), ...] for faulted legs."""
-        leg_ids = list(range(4, 10)) + list(range(14, 21))
+        """[(motor_id, error_code), ...] for any nonzero leg error (incl. 0x01)."""
         with self._lock:
-            return [
-                (i, int(self.motors.get(i, {}).get("error", 0)))
-                for i in leg_ids
-                if self.motors.get(i, {}).get("error", 0) != 0
-            ]
+            return list(classify_leg_motor_map(self.motors).get("details") or [])
+
+    def _leg_classify(self) -> dict:
+        with self._lock:
+            return classify_leg_motor_map(self.motors)
 
     def _diag_line(self, tag: str = "") -> str:
         """One-line rich context for stand/teach debugging."""
@@ -217,6 +217,13 @@ class DdsStateMixin:
             force_failed = bool(getattr(self, "_last_force_failed", False))
         pose = "lying" if abs(a[0]) > 5 else ("standing" if abs(a[2]) > 5 else "transitional")
         legs = self._leg_error_detail()
+        fault_n = self._leg_error_count()
+        standby_n = self._leg_standby_count()
+        cool_left = 0.0
+        try:
+            cool_left = float(self._stand_cooldown_remaining())
+        except Exception:
+            cool_left = 0.0
         readers = self._cmd_readers_safe()
         age = self._status_age_sec()
         sess = "?"
@@ -234,8 +241,10 @@ class DdsStateMixin:
             f"batt={batt}% frames={frames} conn={connected} "
             f"status_age={age:.2f}s cmd_readers={readers} "
             f"session={sess} mode_op_busy={busy} force_failed={force_failed} "
-            f"ignore_leg={ignore_leg_gate()} leg={len(legs)}/13 "
+            f"ignore_leg={ignore_leg_gate()} "
+            f"fault={fault_n}/13 standby={standby_n}/13 nonzero={len(legs)}/13 "
             f"leg_ids={[x[0] for x in legs[:8]]}{'…' if len(legs) > 8 else ''} "
+            f"stand_cool={cool_left:.0f}s "
             f"accel=[{a[0]:.2f},{a[1]:.2f},{a[2]:.2f}] "
             f"gyro=[{g[0]:.2f},{g[1]:.2f},{g[2]:.2f}] "
             f"axes_len={cmd_axes_len()}"
@@ -280,6 +289,13 @@ class DdsStateMixin:
             connected = self.connected
             mode = self.mode
             batt = self.battery
+        fault_n = self._leg_error_count()
+        standby_n = self._leg_standby_count()
+        cool_left = 0.0
+        try:
+            cool_left = float(self._stand_cooldown_remaining())
+        except Exception:
+            cool_left = 0.0
         age = self._status_age_sec()
         readers = self._cmd_readers_safe()
         msg = (
@@ -289,8 +305,10 @@ class DdsStateMixin:
             f"gyro=[{g[0]:.2f},{g[1]:.2f},{g[2]:.2f}] "
             f"frames={frames} connected={connected} status_age={age:.2f}s "
             f"cmd_readers={readers} "
-            f"arm_err={arm_err or 0} leg_err={len(leg_err)}/13 "
+            f"arm_err={arm_err or 0} "
+            f"fault={fault_n}/13 standby={standby_n}/13 nonzero={len(leg_err)}/13 "
             f"leg_codes={leg_err[:6]}{'...' if len(leg_err)>6 else ''} "
+            f"stand_cool={cool_left:.0f}s "
             f"hot={hot} ignore_leg={ignore_leg_gate()}"
         )
         self._add_log(msg)
@@ -326,16 +344,20 @@ class DdsStateMixin:
         return False
 
     def _leg_error_count(self) -> int:
-        leg_ids = list(range(4, 10)) + list(range(14, 21))
-        with self._lock:
-            return sum(1 for i in leg_ids if self.motors.get(i, {}).get("error", 0) != 0)
+        """Gate-facing fault count (0x01 excluded unless treat_0x01_as_fault)."""
+        return int(self._leg_classify().get("fault_count") or 0)
+
+    def _leg_standby_count(self) -> int:
+        return int(self._leg_classify().get("standby_count") or 0)
 
     def get_state(self) -> dict:
         with self._lock:
             arm_ids = [0,1,2,3,10,11,12,13]
-            leg_ids = list(range(4,10)) + list(range(14,21))
             arm_errs = sum(1 for i in arm_ids if self.motors.get(i, {}).get("error", 0) != 0)
-            leg_errs = sum(1 for i in leg_ids if self.motors.get(i, {}).get("error", 0) != 0)
+            leg_cls = classify_leg_motor_map(self.motors)
+            leg_errs = int(leg_cls.get("fault_count") or 0)
+            leg_standby = int(leg_cls.get("standby_count") or 0)
+            leg_nonzero = int(leg_cls.get("nonzero_count") or 0)
             joint_states = [{
                 "id": i, "name": MOTOR_IDS.get(i, f"j{i}"),
                 "pos": round(self.motors.get(i, {}).get("pos", 0), 4),
@@ -347,8 +369,15 @@ class DdsStateMixin:
             a = list(self.accel)
             pose = "lying" if abs(a[0]) > 5 else ("standing" if abs(a[2]) > 5 else "transitional")
             ignore_leg = ignore_leg_gate()
+            status_fresh = True
+            try:
+                status_fresh = float(self._status_age_sec()) < 2.0
+            except Exception:
+                status_fresh = bool(self.connected)
             teach_gate_ok = (
-                self.mode == 1
+                bool(self.connected)
+                and status_fresh
+                and self.mode in (1, 2)
                 and pose == "standing"
                 and (leg_errs < 10 or ignore_leg)
             )
@@ -371,12 +400,18 @@ class DdsStateMixin:
                 reset_hint = str(hw_warn.get("headline") or "")
             if leg_errs >= 10 and ignore_leg:
                 tip = (
-                    f"腿故障 {leg_errs}/13：门禁已忽略(BUMI_IGNORE_LEG_GATE)，"
+                    f"腿真故障 {leg_errs}/13：门禁已忽略(BUMI_IGNORE_LEG_GATE)，"
                     "可录课但仍建议尽快断电复位"
                 )
                 reset_hint = f"{reset_hint}；{tip}" if reset_hint else tip
             elif leg_errs >= 10:
-                tip = "腿故障过多：请关机断电复位清腿错后再录/起身"
+                tip = "腿真故障过多：请关机断电复位清腿错后再录/起身"
+                reset_hint = f"{reset_hint}；{tip}" if reset_hint else tip
+            elif leg_standby >= 10 and leg_errs < 10:
+                tip = (
+                    f"腿待命 0x01×{leg_standby}/13（默认不计故障门禁；"
+                    "若固件仍拒切换可开旁路或断电复位）"
+                )
                 reset_hint = f"{reset_hint}；{tip}" if reset_hint else tip
             elif self._last_force_failed:
                 tip = "强制退出走路失败：请关机断电复位"
@@ -401,13 +436,23 @@ class DdsStateMixin:
                 "battery": self.battery, "battery_temp": self.battery_temp,
                 "accel": self.accel, "gyro": self.gyro, "quat": self.quat,
                 "pose": pose,
-                "arm_errors": arm_errs, "leg_errors": leg_errs,
+                "arm_errors": arm_errs,
+                "leg_errors": leg_errs,
+                "leg_standby": leg_standby,
+                "leg_nonzero": leg_nonzero,
+                "treat_0x01_as_fault": bool(leg_cls.get("treat_0x01_as_fault")),
                 "connected": self.connected, "timestamp": self.timestamp,
                 "frames": self.frames, "log_file": LOG_FILE,
                 "cmd_axes": cmd_axes_len(),
                 "cmd_profile": "legacy-2axis" if cmd_axes_len() == 2 else "sdk-3.1.0-3axis",
                 "mode_op_busy": self._recover_lock.locked(),
                 "force_failed": self._last_force_failed,
+                "stand_cooldown_s": round(self._stand_cooldown_remaining(), 1),
+                "stand_cooldown_reason": (
+                    str(getattr(self, "_stand_cooldown_reason", "") or "")
+                    if self._stand_cooldown_remaining() > 0
+                    else ""
+                ),
                 "leg_blocked": leg_errs >= 10 and not ignore_leg,
                 "ignore_leg_gate": ignore_leg,
                 "teach_gate_ok": teach_gate_ok,

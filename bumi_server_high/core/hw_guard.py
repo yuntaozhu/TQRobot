@@ -74,7 +74,7 @@ def evaluate_hw_warn(
 
 
 def hw_block_stand_enabled() -> bool:
-    """Optional hard-block stand when critical hw warn (default off = warn-only)."""
+    """Hard-block stand when critical hw warn (Step4 default on)."""
     import os
 
     raw = os.environ.get("BUMI_HW_BLOCK_STAND", "").strip().lower()
@@ -83,9 +83,9 @@ def hw_block_stand_enabled() -> bool:
     try:
         from bumi_server_high.core.server_config import load_server_config
 
-        return bool(load_server_config().get("hw_block_stand", False))
+        return bool(load_server_config().get("hw_block_stand", True))
     except Exception:
-        return False
+        return True
 
 
 def hw_thresholds() -> Tuple[float, int, int]:

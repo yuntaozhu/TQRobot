@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRobot } from "@/components/RobotProvider";
+import {
+  CEREMONY_SOUND_KEY,
+  readPrefOn,
+  writePrefOn,
+} from "@/lib/ceremony";
 
 const SWING_GAP_MS = 4000;
 const CUSTOM_KEY = "tq.welcomeCustom";
@@ -29,6 +34,7 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
   const [hint, setHint] = useState("");
   const [mode, setMode] = useState<"welcome" | "intro" | "bye">("welcome");
   const [siteChecked, setSiteChecked] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => readPrefOn(CEREMONY_SOUND_KEY, true));
   const [customText, setCustomText] = useState("小朋友们好，欢迎来到探奇课堂。");
   const allowed = !requireStanding || modulesOpen;
   const script =
@@ -118,6 +124,10 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
   };
 
   const playPreset = async (once = false) => {
+    if (!soundOn) {
+      setHint("声音已关闭 · 点右上角「声音开」后再播");
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     revokeObjectUrl();
@@ -146,6 +156,10 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
   };
 
   const playCustomTts = async (text?: string, once = false) => {
+    if (!soundOn) {
+      setHint("声音已关闭 · 点右上角「声音开」后再播");
+      return;
+    }
     const clean = (text ?? customText).trim();
     if (!clean) return;
     try {
@@ -237,6 +251,27 @@ export function WelcomePlayer({ requireStanding = true }: { requireStanding?: bo
       </div>
 
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <button
+          type="button"
+          onClick={() => {
+            const next = !soundOn;
+            setSoundOn(next);
+            writePrefOn(CEREMONY_SOUND_KEY, next);
+            if (!next) {
+              void stopAll();
+              setHint("声音已关闭");
+            } else {
+              setHint("声音已打开 · 可点「听一听」或「开始迎宾」");
+            }
+          }}
+          className={`absolute top-2 left-2 z-10 rounded-full px-3 py-2 text-sm font-black shadow-sm ${
+            soundOn
+              ? "bg-[#d7efe4] text-[#1a4d45]"
+              : "bg-[#fdeaea] text-[#b54747]"
+          }`}
+        >
+          {soundOn ? "声音开" : "声音关"}
+        </button>
         <img src="/images/bumi.png" alt="小布米" className="mx-auto min-h-0 w-auto flex-1 object-contain" />
         <div className="absolute top-6 right-0 max-w-xs rounded-3xl bg-white px-4 py-3 text-base font-bold shadow-sm">
           {script}

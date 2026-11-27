@@ -50,7 +50,8 @@ def ignore_leg_gate() -> bool:
 
     Precedence:
       1. Env ``BUMI_IGNORE_LEG_GATE`` if set (1/true/yes/on or 0/false/no/off)
-      2. ``configs/server_config.yaml`` key ``ignore_leg_gate`` (default true)
+      2. ``configs/server_config.yaml`` key ``ignore_leg_gate`` (default false, Step4)
+    Temporary open: ``POST /api/safety_bypass`` (audited).
     ``playteach`` is never hard-blocked by leg faults (classroom playback).
     """
     raw = os.environ.get("BUMI_IGNORE_LEG_GATE", "").strip().lower()
@@ -59,9 +60,9 @@ def ignore_leg_gate() -> bool:
     try:
         from bumi_server_high.core.server_config import load_server_config
 
-        return bool(load_server_config().get("ignore_leg_gate", True))
+        return bool(load_server_config().get("ignore_leg_gate", False))
     except Exception:
-        return True
+        return False
 
 
 ACTIONS = {
@@ -80,11 +81,14 @@ ACTIONS = {
     6:  {"id": "switch",      "name": "准备",     "icon": "🔧", "cat": "system", "danger": False,
          "ver": False, "hor": False, "desc": "进入准备模式 (0→1)"},
     7:  {"id": "startteach",  "name": "开始示教", "icon": "🎬", "cat": "teach",  "danger": True,
-         "ver": True, "hor": True,  "desc": "开始录制示教动作"},
+         "ver": True, "hor": True,  "desc": "开始录制示教动作 → workmode 11"},
     8:  {"id": "saveteach",   "name": "保存示教", "icon": "💾", "cat": "teach",  "danger": False,
-         "ver": False, "hor": False, "desc": "保存示教, 需指定文件索引"},
+         "ver": False, "hor": False, "desc": "保存示教到槽位, 需指定 index；应先 ENDTEACH(9)"},
+    9:  {"id": "endteach",    "name": "结束示教", "icon": "⏹️", "cat": "teach",  "danger": False,
+         "ver": False, "hor": False, "desc": "结束录制 → workmode 12（或离开 11）；保存前必经"},
     10: {"id": "playteach",   "name": "播放示教",  "icon": "▶️", "cat": "teach",  "danger": True,
-         "ver": True, "hor": True,  "desc": "播放已保存的示教动作"},
+         "ver": True, "hor": True,  "desc": "播放已保存的示教动作 → workmode 23"},
+
     11: {"id": "dance",       "name": "舞蹈1",    "icon": "💃", "cat": "preset", "danger": True,
          "ver": True, "hor": False, "desc": "舞蹈模式 1"},
     12: {"id": "falltostand", "name": "起身",     "icon": "🦵", "cat": "motion", "danger": True,
@@ -103,6 +107,11 @@ ACTIONS = {
 
 
 
+# Teach ControlCmd.action ids — Action ≠ WorkMode (11/12/23 are modes).
+TEACH_ACTIONS = frozenset({"startteach", "endteach", "saveteach", "playteach"})
+TEACH_ACTION_IDS = frozenset({7, 8, 9, 10})
+
 STATUS_TOPIC = "Robot_Status_Topic"
 CMD_TOPIC = "Control_Cmd_Topic"
 SETMODE_TOPIC = "Control_Mode_Topic"
+

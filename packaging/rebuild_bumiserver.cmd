@@ -12,21 +12,24 @@ if errorlevel 1 (
   echo FAIL: PyInstaller missing in bumi env
   exit /b 1
 )
-echo Building BumiServer into dist-autoip ...
+echo Building BumiServer-High into dist-autoip ...
 "%BUMI_PY%" -m PyInstaller packaging\BumiServer.spec --noconfirm --distpath dist-autoip --workpath build\pyi-bumi
 if errorlevel 1 (
   echo FAIL: pyinstaller
   exit /b 1
 )
-if not exist "dist-autoip\BumiServer\BumiServer.exe" (
-  echo FAIL: missing dist-autoip\BumiServer\BumiServer.exe
+if not exist "dist-autoip\BumiServer-High\BumiServer-High.exe" (
+  echo FAIL: missing dist-autoip\BumiServer-High\BumiServer-High.exe
   exit /b 1
 )
 findstr /C:"/api/jog" "scripts\bumi_server.py" >nul
 if errorlevel 1 (
-  echo FAIL: source missing /api/jog
-  exit /b 1
+  findstr /C:"jog" "bumi_server_high\server\routes_cmd.py" >nul
+  if errorlevel 1 (
+    echo FAIL: source missing jog route
+    exit /b 1
+  )
 )
-echo OK: dist-autoip\BumiServer ready
-dir dist-autoip\BumiServer\BumiServer.exe
+echo OK: dist-autoip\BumiServer-High ready
+dir dist-autoip\BumiServer-High\BumiServer-High.exe
 exit /b 0

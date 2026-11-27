@@ -5,17 +5,26 @@ port: 9550
 # Runtime: use Python 3.11 (field/conda env `bumi`). 3.14 is not supported.
 python_runtime: "3.11"
 
-# Leg-fault gate (≥10/13 motors with error):
-#   true  — field recording default: still allow stand / teach_ready / startteach
-#           (sticky firmware flags otherwise block class prep; APP bypasses this)
-#   false — classroom demo safety: hard-reject stand/startteach until power-cycle
+# Leg-fault gate (≥10/13 motors with error) — Step4 classroom-safe defaults:
+#   false — hard-reject stand/startteach until power-cycle (default)
+#   true  — field recording bypass: still allow stand / teach_ready / startteach
+# Use POST /api/safety_bypass {ignore_leg_gate:true, reason:"..."} for temporary open.
 # Env BUMI_IGNORE_LEG_GATE overrides (1/0/true/false). playteach never hard-blocked by legs.
-ignore_leg_gate: true
+ignore_leg_gate: false
 
 # Hardware warn thresholds (UI banner + DIAG). Env overrides:
 #   BUMI_MOTOR_TEMP_WARN / BUMI_BATT_WARN / BUMI_BATT_HARD / BUMI_HW_BLOCK_STAND
 motor_temp_warn: 75
 batt_warn: 20
 batt_hard: 18
-# false = warn-only (default, field recording); true = hard-refuse stand/teach_ready
-hw_block_stand: false
+# true = hard-refuse stand/teach_ready on critical hw warn (Step4 default)
+# false = warn-only; toggle via /api/safety_bypass with reason
+hw_block_stand: true
+
+# Teach pipeline (Step2): require ENDTEACH(9) before SAVETEACH(8).
+# Env BUMI_REQUIRE_END_BEFORE_SAVE overrides (1/0/true/false).
+require_end_before_save: true
+
+# Leg motor error 0x01 (standby/unloaded): default NOT a gate fault (P0-1).
+# Env BUMI_TREAT_0X01_AS_FAULT=1 restores legacy "any nonzero = fault" counting.
+treat_0x01_as_fault: false

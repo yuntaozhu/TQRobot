@@ -135,7 +135,7 @@ def dds_cmd_ready():
 
 
 
-ZERO_AXES = {5, 6, 8, 12, 13, 17}  # start, switch, saveteach, falltostand, standtofall, default
+ZERO_AXES = {5, 6, 8, 9, 12, 13, 17}  # start, switch, saveteach, endteach, falltostand, standtofall, default
 
 # ── Classroom TTS playback (Pad → Vonets → this host speakers / near Bumi) ──
 _speak_lock = threading.Lock()

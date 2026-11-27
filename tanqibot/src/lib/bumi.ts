@@ -10,12 +10,25 @@ export type BumiState = {
   connected?: boolean;
   mode?: number;
   mode_name?: string;
+  pose?: string;
   battery?: number;
   accel?: number[];
   gyro?: number[];
   frames?: number;
   arm_errors?: number;
   leg_errors?: number;
+  leg_standby?: number;
+  cmd_readers?: number;
+  teach_gate_ok?: boolean;
+  stand_cooldown_s?: number;
+  health?: {
+    ok?: boolean;
+    hint?: string;
+    age_status_sec?: number;
+    dds_unhealthy?: boolean;
+    no_cmd_readers?: boolean;
+    status_stale?: boolean;
+  };
   error?: string;
   log_file?: string;
 };

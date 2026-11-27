@@ -15,11 +15,53 @@ from bumi_server_high.core.runtime_log import LOG_FILE
 
 
 class DdsModeMixin:
-    # Soft exit: one short pass (was 6s+8s — 0% success under sticky leg_err).
-    SOFT_EXIT_WALK_WAIT_S = 2.5
+    # Soft exit (P1): multi-pass DEFAULT/WALK/SetMode/SWITCH; never auto-force.
+    SOFT_EXIT_WALK_WAIT_S = 3.0
+    SOFT_EXIT_WALK_PASSES = 3
+    # After force-collapse, refuse stand pulses for this many seconds.
+    STAND_COOLDOWN_S = 25.0
+
+    def _write_setmode_high(self, mode: int = 1) -> bool:
+        """Best-effort SetMode(HighController) before SWITCH (P1 soft assist)."""
+        mw = getattr(self, "mw", None)
+        if mw is None:
+            return False
+        try:
+            from bumi_control.types import SetMode
+
+            sm = SetMode(mode=int(mode))
+            mw.write(sm)
+            self._add_log(f"exit_walk: SetMode(mode={int(mode)}) HighController")
+            return True
+        except Exception as e:
+            self._add_log(f"exit_walk: SetMode write fail {e}")
+            return False
+
+    def _mark_stand_cooldown(self, reason: str, sec: float | None = None) -> None:
+        dur = float(self.STAND_COOLDOWN_S if sec is None else sec)
+        self._stand_cooldown_until = time.time() + max(0.0, dur)
+        self._stand_cooldown_reason = str(reason or "cooldown")
+        self._add_log(
+            f"STAND_COOLDOWN {dur:.0f}s reason={self._stand_cooldown_reason} "
+            "— 禁止连打起身"
+        )
+
+    def _stand_cooldown_remaining(self) -> float:
+        until = float(getattr(self, "_stand_cooldown_until", 0.0) or 0.0)
+        return max(0.0, until - time.time())
+
+    def _stand_blocked_by_cooldown(self) -> tuple[bool, str]:
+        left = self._stand_cooldown_remaining()
+        if left <= 0:
+            return False, ""
+        reason = getattr(self, "_stand_cooldown_reason", "") or "cooldown"
+        return True, (
+            f"起身冷却中剩余 {left:.0f}s（{reason}）。"
+            "强制回准备后勿连点起身；请扶稳等待、或断电复位后再起"
+        )
 
     def _soft_exit_walk_once(self, pass_label: str = "1", wait_s: float = 2.5) -> bool:
-        """One soft attempt: DEFAULT + zero-speed WALK + DEFAULT + SWITCH."""
+        """One soft attempt: DEFAULT + zero-speed WALK + SetMode + SWITCH."""
         self._add_log(f"exit_walk: soft pass {pass_label} wait={wait_s:.1f}s")
         if getattr(self, "aborted", None) and self.aborted():
             self._set_link_fail("aborted", tag=f"exit_walk:{pass_label}")
@@ -30,6 +72,8 @@ class DdsModeMixin:
         self.send(0, 0.0, 0.0, log=True)
         time.sleep(0.15)
         self.send(17, 0.0, 0.0, log=True)
+        time.sleep(0.1)
+        self._write_setmode_high(1)
         time.sleep(0.1)
         self.send(6, 0.0, 0.0, log=True)
         t0 = time.time()
@@ -209,6 +253,17 @@ class DdsModeMixin:
         if getattr(self, "clear_abort", None):
             self.clear_abort()
         try:
+            blocked, cool_msg = self._stand_blocked_by_cooldown()
+            if blocked:
+                self._add_log(
+                    "======== PULSE_FALLTOSTAND END ok=False reason=stand_cooldown "
+                    f"{cool_msg} ========"
+                )
+                self._last_link_fail = {
+                    "reason": "stand_cooldown",
+                    "msg": cool_msg,
+                }
+                return False
             return self._pulse_falltostand_body(
                 pulses=pulses,
                 gap_s=gap_s,
@@ -269,6 +324,15 @@ class DdsModeMixin:
             self._add_log(f"pulse_falltostand: already standing mode={self.mode}")
             self._add_log("======== PULSE_FALLTOSTAND END ok=True reason=already_standing ========")
             return True
+
+        # P0-3: protect mode — never pulse stand
+        if int(self.mode) == 26:
+            self._add_log(
+                "======== PULSE_FALLTOSTAND END ok=False reason=protect "
+                "mode=26 请断电复位 ========"
+            )
+            self._dump_stand_fail("protect_mode_26")
+            return False
 
         ok_pf, fail = self.preflight_dds(tag="pulse_falltostand")
         if not ok_pf:
@@ -343,6 +407,13 @@ class DdsModeMixin:
             if getattr(self, "aborted", None) and self.aborted():
                 self._add_log("======== PULSE_FALLTOSTAND END ok=False reason=aborted ========")
                 return False
+            if int(self.mode) == 26:
+                self._add_log(
+                    "======== PULSE_FALLTOSTAND END ok=False reason=protect "
+                    f"mode=26 after groups={g} 请断电复位 ========"
+                )
+                self._dump_stand_fail("protect_mode_26_stage_a")
+                return False
             if self._pulse_now() - t_wall0 >= wall_budget:
                 break
 
@@ -352,6 +423,13 @@ class DdsModeMixin:
                 f"(left={stage_a_deadline - self._pulse_now():.1f}s)"
             )
             entered27 = self._pulse_send_group(pulses=pulses, gap_s=gap_s)
+            if int(self.mode) == 26:
+                self._add_log(
+                    "======== PULSE_FALLTOSTAND END ok=False reason=protect "
+                    f"mode=26 during StageA group={g} 请断电复位 ========"
+                )
+                self._dump_stand_fail("protect_mode_26_stage_a_group")
+                return False
             if entered27 or self.mode == 27:
                 self._add_log(
                     f"pulse_falltostand: StageA→B on group {g} (mode={self.mode})"
@@ -390,6 +468,13 @@ class DdsModeMixin:
                 if self._pulse_now() - t_wall0 >= wall_budget:
                     break
                 pose = self._pose_name()
+                if int(self.mode) == 26:
+                    self._add_log(
+                        "======== PULSE_FALLTOSTAND END ok=False reason=protect "
+                        f"mode=26 during observe g={g} 请断电复位 ========"
+                    )
+                    self._dump_stand_fail("protect_mode_26_observe")
+                    return False
                 if self.mode == 27:
                     self._add_log(
                         f"pulse_falltostand: StageA saw27 during observe "
@@ -451,6 +536,12 @@ class DdsModeMixin:
         for i in range(n):
             if getattr(self, "aborted", None) and self.aborted():
                 return False
+            if int(self.mode) == 26:
+                self._add_log(
+                    f"pulse_falltostand: protect(26) — 中止脉冲组 "
+                    f"剩余 {n - i} 不发"
+                )
+                return False
             mode_pre = self.mode
             frames_pre = self.frames
             ok = self.send(12, 0.0, 0.0, log=True)
@@ -462,6 +553,12 @@ class DdsModeMixin:
                 f"status_age={self._status_age_sec():.2f}s "
                 f"cmd_readers={self._cmd_readers_safe()}"
             )
+            if int(self.mode) == 26:
+                self._add_log(
+                    f"pulse_falltostand: entered protect(26) on pulse {i + 1} "
+                    f"— 立即停止本组"
+                )
+                return False
             if self.mode == 27:
                 if not saw27:
                     self._add_log(
@@ -508,6 +605,13 @@ class DdsModeMixin:
 
         while True:
             now = self._pulse_now()
+            if int(self.mode) == 26:
+                self._add_log(
+                    "======== PULSE_FALLTOSTAND END ok=False reason=protect "
+                    f"mode=26 stage=B t={now - t_b0:.1f}s 请断电复位 ========"
+                )
+                self._dump_stand_fail("protect_mode_26_stage_b")
+                return False
             reason = self._stall_tracker_check(
                 stall, tag="pulse_stage_b", now=now
             )
@@ -661,8 +765,8 @@ class DdsModeMixin:
     def exit_walk_toward_enable(self, force_disable: bool = False) -> bool:
         """Leave walk(2) without collapsing a standing robot.
 
-        Soft path (default): one short DEFAULT/WALK/SWITCH pass (~2.5s), then
-        refuse so UI can prompt 扶稳强制 — never burn 14s+ of soft passes.
+        Soft path (default): up to N DEFAULT/WALK/SetMode/SWITCH passes, then
+        refuse so UI can prompt 扶稳强制 — never auto force-disable.
         Hard path (force_disable=True): skip soft entirely; pulsed START → 30 → 0.
         Standing + auto force-disable is forbidden — drops holding torque and falls.
         """
@@ -716,34 +820,54 @@ class DdsModeMixin:
             self._add_log("======== EXIT_WALK END mode=2 refused_force ========")
             return False
 
-        # —— Soft path: skip entirely when sticky leg_err (firmware ignores SWITCH) ——
+        # —— Soft path: skip only when hard leg-fault gate is on ——
+        # P0-2: ignore_leg_gate (or 0x01-only after P0-1) must still try soft.
         leg_n = self._leg_error_count()
-        if leg_n >= 10:
+        if leg_n >= 10 and not ignore_leg_gate():
             self._add_log(
-                f"exit_walk: leg_err={leg_n}/13 跳过 soft，直接 need_force"
+                f"exit_walk: leg_fault={leg_n}/13 跳过 soft，直接 need_force"
             )
             self._snapshot("exit_walk_after")
             self._add_log("======== EXIT_WALK END mode=2 skip_soft_high_leg ========")
             return False
+        if leg_n >= 10 and ignore_leg_gate():
+            self._add_log(
+                f"exit_walk: WARN leg_fault={leg_n}/13 仍尝试 soft"
+                "（ignore_leg_gate=on）"
+            )
 
-        soft_ok = self._soft_exit_walk_once(
-            pass_label="1/1", wait_s=float(self.SOFT_EXIT_WALK_WAIT_S)
-        )
-        link = self.link_fail_payload()
-        if link and link.get("reason") in ("dds_stalled", "dds_offline", "aborted"):
-            self._add_log(
-                f"exit_walk: soft后链路异常 reason={link.get('reason')} — "
-                "结束（不自动强制）"
+        passes = max(1, int(getattr(self, "SOFT_EXIT_WALK_PASSES", 3)))
+        wait_s = float(self.SOFT_EXIT_WALK_WAIT_S)
+        soft_ok = False
+        for i in range(1, passes + 1):
+            soft_ok = self._soft_exit_walk_once(
+                pass_label=f"{i}/{passes}", wait_s=wait_s
             )
-            self._snapshot("exit_walk_after")
+            link = self.link_fail_payload()
+            if link and link.get("reason") in ("dds_stalled", "dds_offline", "aborted"):
+                self._add_log(
+                    f"exit_walk: soft后链路异常 reason={link.get('reason')} — "
+                    "结束（不自动强制）"
+                )
+                self._snapshot("exit_walk_after")
+                self._add_log(
+                    f"======== EXIT_WALK END mode={self.mode} {link.get('reason')} ========"
+                )
+                return False
+            if self.mode in (0, 1):
+                soft_ok = True
+                break
+            if self.mode != 2:
+                soft_ok = self.mode in (0, 1, 30)
+                break
             self._add_log(
-                f"======== EXIT_WALK END mode={self.mode} {link.get('reason')} ========"
+                f"exit_walk: soft pass {i}/{passes} 后仍 mode={self.mode} "
+                f"pose={self._pose_name()} soft_ok={soft_ok}"
             )
-            return False
 
         self._add_log(
             f"exit_walk: soft后 mode={self.mode}({MODE_NAMES.get(self.mode,'?')}) "
-            f"pose={self._pose_name()} soft_ok={soft_ok}"
+            f"pose={self._pose_name()} soft_ok={soft_ok} passes={passes}"
         )
         if self.mode in (0, 1):
             self._clear_force_failed_if_recovered()
@@ -829,7 +953,8 @@ class DdsModeMixin:
             self._add_log(
                 f"======== RECOVER_AFTER_STAND END ok=False force_failed "
                 f"mode={self.mode} pose={self._pose_name()} "
-                f"leg_err={self._leg_error_count()}/13 ========"
+                f"fault={self._leg_error_count()}/13 "
+                f"standby={self._leg_standby_count()}/13 ========"
             )
             return False
 
@@ -858,33 +983,38 @@ class DdsModeMixin:
             )
             ok = False
 
-        # Hold check: leg faults often collapse within seconds after soft SWITCH
+        # Hold check: leg faults / force often collapse within seconds after SWITCH
+        hold_s = 5.0 if force_disable else 2.0
         if ok:
-            time.sleep(2.0)
+            time.sleep(hold_s)
             pose2 = self._pose_name()
             leg_n = self._leg_error_count()
             if pose2 != "standing":
                 self._add_log(
-                    f"recover: 站立保持失败 2s后 pose={pose2} leg_err={leg_n}/13 → ok=False"
+                    f"recover: 站立保持失败 {hold_s:.0f}s后 pose={pose2} "
+                    f"fault={leg_n}/13 → ok=False"
                 )
                 ok = False
                 pose = pose2
+                if force_disable:
+                    self._mark_stand_cooldown("collapsed_after_force")
             elif leg_n >= 10 and not ignore_leg_gate():
                 self._add_log(
-                    f"recover: 腿故障过多 leg_err={leg_n}/13，站姿不可靠 → ok=False "
+                    f"recover: 腿故障过多 fault={leg_n}/13，站姿不可靠 → ok=False "
                     "请关机复位清腿错后再录示教"
                 )
                 ok = False
             elif leg_n >= 10:
                 self._add_log(
                     f"recover: WARN leg_err={leg_n}/13 仍视为可录"
-                    f"（BUMI_IGNORE_LEG_GATE=on；2s hold 已过，仍建议尽快复位）"
+                    f"（BUMI_IGNORE_LEG_GATE=on；{hold_s:.0f}s hold 已过，仍建议尽快复位）"
                 )
 
         self._add_log(
             f"======== RECOVER_AFTER_STAND END ok={ok} mode={self.mode} "
             f"({MODE_NAMES.get(self.mode,'?')}) pose={self._pose_name()} "
-            f"leg_err={self._leg_error_count()}/13 ========"
+            f"fault={self._leg_error_count()}/13 "
+            f"standby={self._leg_standby_count()}/13 ========"
         )
         return ok
 
@@ -980,7 +1110,7 @@ class DdsModeMixin:
             ln = self._leg_error_count()
             ignore_leg = ignore_leg_gate()
             gate = (
-                self.mode == 1
+                self.mode in (1, 2)
                 and p == "standing"
                 and (ln < 10 or ignore_leg)
             )
@@ -989,12 +1119,14 @@ class DdsModeMixin:
                 reason = link.get("reason")
             if not msg and link:
                 msg = str(link.get("msg") or "")
+            sb = self._leg_standby_count()
+            cool = self._stand_cooldown_remaining()
             self._add_log(
                 f"======== TEACH_READY END ok={ok} mode={self.mode} pose={p} "
                 f"need_stand={need_stand_up} need_force={need_force} "
                 f"force_failed={force_failed} leg_blocked={leg_blocked} "
-                f"leg={ln}/13 gate={gate} ignore_leg={ignore_leg} "
-                f"reason={reason or '-'} ========"
+                f"fault={ln}/13 standby={sb}/13 gate={gate} ignore_leg={ignore_leg} "
+                f"stand_cool={cool:.0f}s reason={reason or '-'} ========"
             )
             out = {
                 "ok": ok,
@@ -1008,6 +1140,8 @@ class DdsModeMixin:
                 "mode_name": MODE_NAMES.get(self.mode, "?"),
                 "pose": p,
                 "leg_errors": ln,
+                "leg_standby": sb,
+                "stand_cooldown_s": round(cool, 1),
                 "msg": msg,
                 "teach_gate_ok": gate,
             }
@@ -1164,6 +1298,15 @@ class DdsModeMixin:
                 False,
                 force_failed=True,
                 msg="扶稳强制失败：固件仍卡在走路(2)。请关机断电复位，勿继续连点",
+            )
+        cool_left = self._stand_cooldown_remaining()
+        if cool_left > 0 and pose != "standing":
+            _, cool_msg = self._stand_blocked_by_cooldown()
+            return _pack(
+                False,
+                need_stand_up=False,
+                msg=cool_msg or f"起身冷却中剩余 {cool_left:.0f}s，勿连打起身",
+                reason="stand_cooldown",
             )
         if self.mode == 2 and pose == "standing" and not force_disable:
             return _pack(

@@ -277,6 +277,58 @@ class DdsIoMixin:
                 time.sleep(0.05)
             time.sleep(0.002)
 
+    def stream_action(
+        self,
+        action: int,
+        duration_s: float = 0.8,
+        hz: float = 40.0,
+        ver: float = 0.0,
+        hor: float = 0.0,
+        data_idx: int = 0,
+        *,
+        stop_mode: int | None = None,
+        tag: str = "",
+    ) -> bool:
+        """Stream ControlCmd at ``hz`` for ``duration_s`` (gamepad-like).
+
+        Official remote loops every frame; a single write is easy for firmware to miss.
+        Stops early if ``stop_mode`` is reached or abort is set.
+        """
+        if not self.cw:
+            self._add_log(f"STREAM abort: no writer tag={tag or action}")
+            return False
+        period = 1.0 / max(5.0, float(hz))
+        t0 = time.time()
+        n = 0
+        label = tag or str(ACTIONS.get(int(action), {}).get("name") or action)
+        self._add_log(
+            f"STREAM {label} action={int(action)} dur={duration_s:.2f}s hz={hz:.0f} "
+            f"data={int(data_idx)} mode_now={self.mode}"
+        )
+        while time.time() - t0 < float(duration_s):
+            if getattr(self, "aborted", None) and self.aborted():
+                self._add_log(f"STREAM {label} aborted n={n}")
+                return False
+            if stop_mode is not None and int(self.mode) == int(stop_mode):
+                self._add_log(
+                    f"STREAM {label} hit stop_mode={stop_mode} n={n} "
+                    f"t={time.time()-t0:.2f}s"
+                )
+                return True
+            ok = self.send(
+                int(action),
+                float(ver),
+                float(hor),
+                data_idx=int(data_idx),
+                log=(n == 0),
+            )
+            if not ok:
+                return False
+            n += 1
+            time.sleep(period)
+        self._add_log(f"STREAM {label} done n={n} mode={self.mode}")
+        return True
+
     def send(self, action: int, ver: float = 0.0, hor: float = 0.0, data_idx: int = 0,
              log: bool = True) -> bool:
         if not self.cw:

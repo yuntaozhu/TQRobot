@@ -99,13 +99,23 @@ def _write_teach_handoff(status_map, meta):
     passed = 0
     for s in TEACH_SLOTS_DATA:
         st = (status_map or {}).get(str(s["index"])) or (status_map or {}).get(s["index"]) or {}
+        conf = st.get("confirmation_source") or (
+            "robot_mode"
+            if st.get("play_confirmed_by_robot") and st.get("save_confirmed_by_robot")
+            else ("operator_manual" if st.get("verification_mode") == "manual_override" else "unverified")
+        )
         row = {
             "index": s["index"],
             "name": s["name"],
             "hint": s["hint"],
-            "saved": bool(st.get("saved")),
-            "played": bool(st.get("played")),
+            "saved": bool(st.get("saved") or st.get("save_confirmed_by_robot")),
+            "played": bool(st.get("played") or st.get("play_confirmed_by_robot")),
             "passed": bool(st.get("passed")),
+            "save_confirmed_by_robot": bool(st.get("save_confirmed_by_robot")),
+            "play_confirmed_by_robot": bool(st.get("play_confirmed_by_robot")),
+            "verification_mode": st.get("verification_mode"),
+            "verified_by": st.get("verified_by"),
+            "confirmation_source": conf,
             "updatedAt": st.get("updatedAt"),
         }
         if row["passed"]:
@@ -126,13 +136,17 @@ def _write_teach_handoff(status_map, meta):
         "slots": slots_out,
     }
     meta_out = {
-        "version": 1,
+        "version": 2,
         "exportedAt": datetime.now().isoformat(timespec="seconds"),
         "dataDir": DATA_DIR,
         "operator": (meta or {}).get("operator") or "",
         "robotName": (meta or {}).get("robotName") or "",
         "note": (meta or {}).get("note") or "",
-        "software": "BumiServer teach workbench v2",
+        "software": "BumiServer teach workbench v3 (ledger)",
+        "ignore_leg_gate": (meta or {}).get("ignore_leg_gate"),
+        "hw_block_stand": (meta or {}).get("hw_block_stand"),
+        "safety_bypass_used": bool((meta or {}).get("safety_bypass_used")),
+        "ledger_note": "confirmation_source=robot_mode|operator_manual|unverified；本包不含机身示教轨迹文件",
     }
     readme = f"""# 小布米示教交付包（给 Cursor / 开发）
 
@@ -140,19 +154,22 @@ def _write_teach_handoff(status_map, meta):
 操作员：{meta_out['operator'] or '（未填）'}
 机身备注：{meta_out['robotName'] or '（未填）'}
 已通过：{passed} / {len(TEACH_SLOTS_DATA)}
+腿错门禁忽略：{meta_out.get('ignore_leg_gate')}
+硬件拒起身：{meta_out.get('hw_block_stand')}
+安全旁路留痕：{meta_out.get('safety_bypass_used')}
 
 ## 请 Cursor 做什么
 
-1. 读取 `teach-recording-status.json`，只对 **passed=true** 的编号做课件挂钩。
-2. 读取 `teach-index-registry.json` 作为台账（与 PPT 页码一致）。
-3. 读取 `course-hints.json`，更新坦克课等 `courserobot.json` 的 `playteach` + `teachIndex`。
-4. 确认 Pad `bumiCmd` 传 `index`；联调日志应出现 `wire_data=<编号>`。
+1. 读取 `teach-recording-status.json`，优先信任 **confirmation_source=robot_mode** 且 **passed=true** 的槽。
+2. `operator_manual` 表示人工签字通过（可能未完成机器人回放确认）。
+3. 读取 `teach-index-registry.json` 作为台账（与 PPT 页码一致）。
+4. 读取 `course-hints.json`，更新坦克课等 `courserobot.json` 的 `playteach` + `teachIndex`。
 5. **不要**声称已支持「新机一键导入示教文件」（轨迹在机身槽；本包无二进制示教数据）。
 
 ## 工作人员已完成
 
-- 在 `http://127.0.0.1:9550/teach` 按 PPT 录制编号槽
-- 真动作在机器人本机示教槽；本目录是台账与验收状态
+- 在 `http://127.0.0.1:9550/teach` 按：开始 → 结束录制 → 保存 → 播放 → 通过
+- 真动作在机器人本机示教槽；本目录是**服务端验收台账**
 
 ## 文件
 

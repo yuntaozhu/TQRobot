@@ -1,11 +1,13 @@
 # PyInstaller spec — run from repo root with conda env `bumi`:
-#   conda run -n bumi pyinstaller packaging/BumiServer.spec
+#   packaging\rebuild_bumiserver.cmd
+# Output: dist-autoip/BumiServer-High/BumiServer-High.exe
 
 import os
 from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs
 
 block_cipher = None
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
+APP_NAME = "BumiServer-High"
 _conda_env = os.environ.get("CONDA_PREFIX") or os.environ.get("BUMI_CONDA_ENV")
 if not _conda_env or not os.path.isdir(_conda_env):
     for _cand in (
@@ -18,7 +20,7 @@ if not _conda_env or not os.path.isdir(_conda_env):
             break
 CONDA = _conda_env or r"D:\Anaconda\envs\bumi"
 LIBS = os.path.join(CONDA, "Lib", "site-packages", "cyclonedds.libs")
-print("BumiServer.spec CONDA =", CONDA)
+print("BumiServer.spec CONDA =", CONDA, "APP_NAME =", APP_NAME)
 
 datas = [
     (os.path.join(ROOT, "scripts", "courseware.html"), "."),
@@ -60,7 +62,7 @@ hiddenimports = [
     "bumi_control.controller",
     "bumi_media",
     "tq_logger",
-    # Phase A High package
+    # High package
     "bumi_server_high",
     "bumi_server_high.main",
     "bumi_server_high.service",
@@ -71,13 +73,20 @@ hiddenimports = [
     "bumi_server_high.core.session_fsm",
     "bumi_server_high.core.cmd_debounce",
     "bumi_server_high.core.watchdog",
+    "bumi_server_high.core.hw_guard",
+    "bumi_server_high.core.leg_faults",
+    "bumi_server_high.core.link_guard",
+    "bumi_server_high.core.safety_bypass",
+    "bumi_server_high.core.teach_pipeline",
     "bumi_server_high.backends.base",
     "bumi_server_high.backends.dds_high",
     "bumi_server_high.backends.dds_high_io",
     "bumi_server_high.backends.dds_high_mode",
     "bumi_server_high.backends.dds_high_state",
+    "bumi_server_high.backends.dds_high_teach",
     "bumi_server_high.server.deps",
     "bumi_server_high.server.app_factory",
+    "bumi_server_high.server.action_exec",
     "bumi_server_high.server.intent",
     "bumi_server_high.server.routes_state",
     "bumi_server_high.server.routes_cmd",
@@ -87,6 +96,7 @@ hiddenimports = [
     "bumi_server_high.teach.workbench_ui",
     "bumi_server_high.teach.html_loader",
     "bumi_server_high.teach.slots_handoff",
+    "bumi_server_high.teach.ledger",
     "bumi_server_high.teach.routes",
 ]
 for pkg in ("cyclonedds", "flask"):
@@ -118,7 +128,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="BumiServer",
+    name=APP_NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -139,5 +149,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="BumiServer",
+    name=APP_NAME,
 )

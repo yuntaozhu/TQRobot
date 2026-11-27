@@ -1,0 +1,31 @@
+{
+  "id": "kinder_tech_festival",
+  "title": "小布米科技节",
+  "summary": "请选择节目",
+  "stations": [
+    {
+      "id": "open",
+      "title": "开幕式",
+      "duration_label": "约 12 分钟",
+      "config": "/ceremony/kinder_tech_open.json",
+      "blurb": "巡场问好 · 握手 · 三段能量舞",
+      "icon": "stage"
+    },
+    {
+      "id": "lego",
+      "title": "乐高板块",
+      "duration_label": "约 14 分钟",
+      "config": "/ceremony/kinder_tech_lego.json",
+      "blurb": "星际寻宝 · 合成宇宙飞船",
+      "icon": "lego"
+    },
+    {
+      "id": "drone",
+      "title": "无人机板块",
+      "duration_label": "约 19 分钟",
+      "config": "/ceremony/kinder_tech_drone.json",
+      "blurb": "闯关夺水晶 · 小布米提词助威",
+      "icon": "drone"
+    }
+  ]
+}

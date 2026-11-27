@@ -85,6 +85,26 @@ class TestEvaluateTable(unittest.TestCase):
         self.assertFalse(r.ok)
         self.assertEqual(r.code, "in_playback")
 
+    def test_generic_cmd_while_mode_23_denied(self):
+        r = evaluate(
+            Intent.GENERIC_CMD,
+            session=SessionState.IDLE,
+            robot_mode=23,
+            pose="standing",
+        )
+        self.assertFalse(r.ok)
+        self.assertEqual(r.code, "in_playback")
+        self.assertIn("23", r.msg)
+
+    def test_default_while_mode_23_allowed(self):
+        r = evaluate(
+            Intent.DEFAULT,
+            session=SessionState.TEACH_PLAY,
+            robot_mode=23,
+            pose="standing",
+        )
+        self.assertTrue(r.ok)
+
     def test_prepare_while_mode_23_denied(self):
         r = evaluate(
             Intent.PREPARE,
@@ -106,11 +126,11 @@ class TestEvaluateTable(unittest.TestCase):
         self.assertFalse(r.ok)
         self.assertEqual(r.code, "in_playback")
 
-    def test_startteach_requires_prepare_standing(self):
+    def test_startteach_allows_prepare_or_walk_standing(self):
         bad_mode = evaluate(
             Intent.STARTTEACH,
             session=SessionState.IDLE,
-            robot_mode=2,
+            robot_mode=0,
             pose="standing",
         )
         self.assertFalse(bad_mode.ok)
@@ -125,13 +145,21 @@ class TestEvaluateTable(unittest.TestCase):
         self.assertFalse(bad_pose.ok)
         self.assertEqual(bad_pose.code, "bad_pose")
 
-        ok = evaluate(
+        ok_prep = evaluate(
             Intent.STARTTEACH,
             session=SessionState.IDLE,
             robot_mode=1,
             pose="standing",
         )
-        self.assertTrue(ok.ok)
+        self.assertTrue(ok_prep.ok)
+
+        ok_walk = evaluate(
+            Intent.STARTTEACH,
+            session=SessionState.IDLE,
+            robot_mode=2,
+            pose="standing",
+        )
+        self.assertTrue(ok_walk.ok)
 
     def test_protect_blocks_motion(self):
         r = evaluate(
@@ -161,6 +189,51 @@ class TestEvaluateTable(unittest.TestCase):
         )
         self.assertFalse(r.ok)
         self.assertEqual(r.code, "bad_pose")
+
+    def test_endteach_requires_recording(self):
+        bad = evaluate(
+            Intent.ENDTEACH,
+            session=SessionState.IDLE,
+            robot_mode=1,
+            pose="standing",
+        )
+        self.assertFalse(bad.ok)
+        self.assertEqual(bad.code, "bad_mode")
+
+        ok_mode = evaluate(
+            Intent.ENDTEACH,
+            session=SessionState.IDLE,
+            robot_mode=11,
+            pose="standing",
+        )
+        self.assertTrue(ok_mode.ok)
+
+        ok_sess = evaluate(
+            Intent.ENDTEACH,
+            session=SessionState.TEACH_RECORD,
+            robot_mode=1,
+            pose="standing",
+        )
+        self.assertTrue(ok_sess.ok)
+
+    def test_saveteach_allows_mode_12(self):
+        r = evaluate(
+            Intent.SAVETEACH,
+            session=SessionState.IDLE,
+            robot_mode=12,
+            pose="standing",
+        )
+        self.assertTrue(r.ok)
+
+    def test_saveteach_rejects_mode_11(self):
+        r = evaluate(
+            Intent.SAVETEACH,
+            session=SessionState.IDLE,
+            robot_mode=11,
+            pose="standing",
+        )
+        self.assertFalse(r.ok)
+        self.assertEqual(r.code, "bad_order")
 
 
 class TestSyncFromRobot(unittest.TestCase):

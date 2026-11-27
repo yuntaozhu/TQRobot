@@ -5,12 +5,18 @@ import os
 
 from flask import Blueprint, jsonify, request
 
-from bumi_control import MODE_NAMES
-from bumi_control.types import pack_cmd_axes
-from bumi_server_high.core.constants import ACTIONS, ignore_leg_gate
-from bumi_server_high.core.paths import tq_log
+from bumi_server_high.core.constants import MODE_NAMES, ignore_leg_gate, pack_cmd_axes
+from bumi_server_high.core.safety_bypass import (
+    bypass_active,
+    set_safety_bypass,
+    snapshot as safety_snapshot,
+)
 from bumi_server_high.core.session_fsm import Intent
 from bumi_server_high.server import deps
+from bumi_server_high.server.action_exec import (
+    execute_action_with_gate,
+    resolve_action,
+)
 from bumi_server_high.server.intent import parse_intent
 
 
@@ -40,28 +46,6 @@ def _session_deny(action_name: str, action_id: int, gate) -> tuple:
         "session": deps.bumi.session.snapshot(
             robot_mode=deps.bumi.mode, pose=deps.bumi._pose_name()
         ),
-    })
-
-
-def _debounce_deny(action_name: str, action_id: int, index: int = 0):
-    """B3: stamp cooldown; return Flask response if still cooling, else None."""
-    if action_id == 17:
-        return None
-    deb = deps.bumi.debouncer.allow(action_id, index)
-    if deb.ok:
-        return None
-    deps.bumi._add_log(
-        f"DEBOUNCE deny action={action_name} retry_after={deb.retry_after_sec}s"
-    )
-    return jsonify({
-        "ok": False,
-        "action": action_name,
-        "id": action_id,
-        "debounce": True,
-        "retry_after_sec": deb.retry_after_sec,
-        "mode": deps.bumi.mode,
-        "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-        "msg": deb.msg,
     })
 
 bp = Blueprint("cmd", __name__)
@@ -111,265 +95,34 @@ def api_jog():
 
 @bp.route("/api/cmd", methods=["POST"])
 def api_cmd():
-    if not deps.bumi or not deps.bumi.cw:
-        return jsonify({"ok": False, "error": "DDS not connected", "dds_unmatched": True}), 503
     data = request.get_json() or {}
     raw = data.get("action", "")
     ver = float(data.get("ver", 0.0))
     hor = float(data.get("hor", 0.0))
     idx = int(data.get("index", 0))
+    action_id, action_name = resolve_action(raw)
+    if action_id is None:
+        from bumi_server_high.core.constants import ACTIONS
 
-    action_id = None
-    action_name = ""
-    if isinstance(raw, bool):
-        action_id = None
-    elif isinstance(raw, int) or (isinstance(raw, str) and raw.strip().lstrip("-").isdigit()):
-        action_id = int(raw)
-        action_name = ACTIONS.get(action_id, {}).get("id", str(action_id))
-    else:
-        action_name = str(raw).lower().strip()
-        for aid, info in ACTIONS.items():
-            if info["id"] == action_name:
-                action_id = aid
-                break
-
-    if action_id is None or action_id not in ACTIONS:
-        return jsonify({"ok": False, "error": f"Unknown: {action_name}",
-                        "known": sorted(set(a["id"] for a in ACTIONS.values()))}), 400
-
-    # Stop/default: only abort WAIT loops on explicit emergency, or when idle.
-    # Joystick-release default during teach_ready/exit_walk must NOT sticky-abort
-    # the next session (log: ABORT set → next TEACH_READY dies in 0.25s).
-    if action_id == 17:
-        emergency = bool(
-            data.get("emergency")
-            or data.get("estop")
-            or str(data.get("stop", "")).lower() in ("1", "true", "yes")
-        )
-        sess_busy = bool(deps.bumi.session.op_busy())
-        if emergency or not sess_busy:
-            deps.bumi.request_abort(reason=f"api_cmd:{action_name or 'default'}")
-        else:
-            deps.bumi._add_log(
-                "ABORT skip: session busy — default 仅清零轴，不中断模式操作"
-                f"（emergency=0 session={deps.bumi.session.state.value}）"
-            )
-    else:
-        # Exclusive session: deny every non-stop intent (incl. swing/shake/cheer)
-        busy_gate = _session_gate(Intent.GENERIC_CMD)
-        if not busy_gate.ok and busy_gate.code == "busy":
-            return _session_deny(action_name, action_id, busy_gate)
-        # Accepted new command: drop stale abort from a prior stop while idle
-        deps.bumi.clear_abort()
-
-    # default always allowed; motion/start blocked when unmatched
-    if action_id != 17:
-        ready, err = deps.dds_cmd_ready()
-        if not ready:
-            return err
-
-    if action_id != 0:
-        deps.jog_halt()
-    deps.bumi._add_log(f"HTTP /api/cmd action={action_name} ver={ver} hor={hor} mode={deps.bumi.mode}")
-    if action_id in deps.ZERO_AXES:
-        ver, hor = 0.0, 0.0
-
-    # Safety gate for teach/stand-up only. playteach stays open for tanqiBot class.
-    # 7=startteach, 12=falltostand — refuse when legs heavily faulted
-    # unless BUMI_IGNORE_LEG_GATE is on (default on for field recording).
-    if action_id in (7, 12):
-        leg_n = deps.bumi._leg_error_count()
-        if leg_n >= 10 and not ignore_leg_gate():
-            deps.bumi._add_log(
-                f"{action_name}: 拒绝 leg_err={leg_n}/13（请先复位，勿反复起身/开录）"
-            )
-            return jsonify({
-                "ok": False,
-                "action": action_name,
-                "id": action_id,
-                "leg_blocked": True,
-                "leg_errors": leg_n,
-                "mode": deps.bumi.mode,
-                "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-                "msg": (
-                    f"腿故障 {leg_n}/13。请先关机断电复位清腿错，"
-                    "再起身/开始示教（上课 playteach 不受此拦截）"
-                ),
-            })
-        if leg_n >= 10 and ignore_leg_gate():
-            deps.bumi._add_log(
-                f"{action_name}: WARN leg_err={leg_n}/13 仍放行"
-                f"（BUMI_IGNORE_LEG_GATE=on）"
-            )
-
-    # START is a toggle: sending it in mode 0 would disable the robot.
-    if action_id == 5:
-        if deps.bumi.mode == 0 or deps.bumi.mode == 1:
-            deps.bumi._add_log(f"跳过使能: 当前已是 mode={deps.bumi.mode}，再发 START 会失能")
-            return jsonify({"ok": True, "action": "start", "id": 5,
-                            "skipped": True, "mode": deps.bumi.mode,
-                            "msg": "已在使能/准备，未发送 START"})
-        if deps.bumi.mode not in (30, -1):
-            deps.bumi._add_log(f"跳过使能: mode={deps.bumi.mode} 非失能态，拒绝 START")
-            return jsonify({"ok": True, "action": "start", "id": 5,
-                            "skipped": True, "mode": deps.bumi.mode,
-                            "msg": f"当前 Mode {deps.bumi.mode}，未发送 START"})
-        deps.bumi.send(5, 0.0, 0.0)
-        deps.bumi.wait_mode(0, 2.0)
-        return jsonify({"ok": True, "action": "start", "id": 5, "mode": deps.bumi.mode})
-
-    if action_id == 6:
-        gate = _session_gate(Intent.PREPARE)
-        if not gate.ok:
-            return _session_deny(action_name, action_id, gate)
-        denied = _debounce_deny(action_name, action_id, idx)
-        if denied is not None:
-            return denied
-        # Walk/action modes cannot SWITCH 0→1 directly — route via exit_walk/recover.
-        if deps.bumi.mode in getattr(
-            deps.bumi, "_PREPARE_EXIT_WALK_MODES", frozenset({2, 5, 8, 9, 10})
-        ):
-            deps.bumi._add_log(
-                f"switch: mode={deps.bumi.mode} → recover_after_stand(soft) "
-                "（勿盲发 SWITCH）"
-            )
-            ok = deps.bumi.recover_after_stand(force_disable=False)
-        else:
-            ok = deps.bumi.prepare()
-        link = deps.bumi.link_fail_payload()
-        if ok:
-            msg = "已请求准备"
-        elif deps.bumi.mode_op_busy():
-            msg = "模式操作忙，请稍候"
-        elif link:
-            msg = str(link.get("msg") or "DDS 链路异常")
-        elif deps.bumi._last_force_failed:
-            msg = "强制失败，请关机复位"
-        elif deps.bumi.mode == 2:
-            msg = "仍卡走路(2)：请扶稳后点「扶稳强制回准备」或关机复位"
-        elif deps.bumi.mode == 23:
-            msg = "卡在播放示教(23)，请先退出再准备"
-        else:
-            msg = "未能进入准备"
-        payload = {
-            "ok": ok,
-            "action": "switch",
-            "id": 6,
-            "mode": deps.bumi.mode,
-            "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-            "busy": (not ok and deps.bumi.mode_op_busy()),
-            "force_failed": deps.bumi._last_force_failed,
-            "session": deps.bumi.session.snapshot(
-                robot_mode=deps.bumi.mode, pose=deps.bumi._pose_name()
-            ),
-            "msg": msg,
-        }
-        if link:
-            payload["reason"] = link.get("reason")
-            payload["link"] = link
-        return jsonify(payload)
-
-    # 起身/躺下：与 recover 互斥，避免叠指令；强制零速度
-    if action_id in (12, 13):
-        stand_intent = Intent.FALLTOSTAND if action_id == 12 else Intent.STANDTOFALL
-        gate = _session_gate(stand_intent)
-        if not gate.ok:
-            return _session_deny(action_name, action_id, gate)
-        if deps.bumi.mode_op_busy():
-            deps.bumi._add_log(f"{action_name}: 拒绝，模式操作忙")
-            return jsonify({
-                "ok": False,
-                "action": action_name,
-                "id": action_id,
-                "busy": True,
-                "mode": deps.bumi.mode,
-                "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-                "msg": "回准备/就绪进行中，请稍候再点起身/躺下",
-            })
-        ver, hor = 0.0, 0.0
-        deps.bumi._add_log(f"{action_name}: force ver=0 hor=0 (ignore slider)")
-
-    # falltostand: pulsed send (APP-like) instead of single write
-    if action_id == 12:
-        denied = _debounce_deny(action_name, action_id, idx)
-        if denied is not None:
-            return denied
-        deps.bumi._add_log(
-            f"HTTP falltostand begin mode={deps.bumi.mode} pose={deps.bumi._pose_name()} "
-            f"leg={deps.bumi._leg_error_count()}/13 ignore={ignore_leg_gate()}"
-        )
-        # wait_s floor raised: Stage A+B field budget ≈ 18+30; wall uses max(wait, A+B)
-        stood = deps.bumi.pulse_falltostand(pulses=3, gap_s=0.35, wait_s=60.0)
-        pose = deps.bumi._pose_name()
-        leg_n = deps.bumi._leg_error_count()
-        link = deps.bumi.link_fail_payload()
-        if stood:
-            msg = "已起身/站立"
-        elif link:
-            msg = str(link.get("msg") or "DDS 链路异常，起身已中止")
-        else:
-            msg = (
-                "起身未进入27/站立（指令已脉冲发出；"
-                "请确认只开 BumiServer、关掉 APP；"
-                "仍失败则断电复位清腿错）"
-            )
-        deps.bumi._add_log(
-            f"HTTP falltostand end ok={stood} mode={deps.bumi.mode} pose={pose} "
-            f"leg={leg_n}/13 msg={msg}"
-        )
-        payload = {
-            "ok": stood,
-            "action": action_name,
-            "id": action_id,
-            "mode": deps.bumi.mode,
-            "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-            "pose": pose,
-            "leg_errors": leg_n,
-            "ignore_leg_gate": ignore_leg_gate(),
-            "pulsed": True,
-            "msg": msg,
-            "session": deps.bumi.session.snapshot(
-                robot_mode=deps.bumi.mode, pose=pose
-            ),
-        }
-        if link:
-            payload["reason"] = link.get("reason")
-            payload["link"] = link
-        return jsonify(payload)
-
-    if action_id == 10:
-        gate = _session_gate(Intent.PLAYTEACH)
-        if not gate.ok:
-            return _session_deny(action_name, action_id, gate)
-
-    if action_id == 7:
-        gate = _session_gate(Intent.STARTTEACH)
-        if not gate.ok:
-            return _session_deny(action_name, action_id, gate)
-
-    if action_id == 8:
-        gate = _session_gate(Intent.SAVETEACH)
-        if not gate.ok:
-            return _session_deny(action_name, action_id, gate)
-
-    # B3: after session gates; skip default(17) inside helper
-    denied = _debounce_deny(action_name, action_id, idx)
-    if denied is not None:
-        return denied
-
-    ok = deps.bumi.send(action_id, ver=ver, hor=hor, data_idx=idx)
-    return jsonify({
-        "ok": ok,
-        "action": action_name,
-        "id": action_id,
-        "mode": deps.bumi.mode,
-        "mode_name": MODE_NAMES.get(deps.bumi.mode, "?"),
-        "ver": ver,
-        "hor": hor,
-        "session": deps.bumi.session.snapshot(
-            robot_mode=deps.bumi.mode, pose=deps.bumi._pose_name()
-        ),
-    })
+        return jsonify({
+            "ok": False,
+            "error": f"Unknown: {action_name}",
+            "known": sorted(set(a["id"] for a in ACTIONS.values())),
+        }), 400
+    emergency = bool(
+        data.get("emergency")
+        or data.get("estop")
+        or str(data.get("stop", "")).lower() in ("1", "true", "yes")
+    )
+    body, code = execute_action_with_gate(
+        action_id,
+        ver=ver,
+        hor=hor,
+        index=idx,
+        source="api_cmd",
+        emergency=emergency,
+    )
+    return jsonify(body), code
 
 
 @bp.route("/api/recover_prepare", methods=["POST"])
@@ -487,24 +240,101 @@ def api_teach_ready():
 
 @bp.route("/api/llm", methods=["POST"])
 def api_llm():
-    if not deps.bumi: return jsonify({"ok": False, "error": "no controller"}), 503
+    """Natural-language command — same gates as /api/cmd (Step4)."""
+    if not deps.bumi:
+        return jsonify({"ok": False, "error": "no controller"}), 503
     data = request.get_json() or {}
     text = data.get("text", "").strip()
-    if not text: return jsonify({"ok": False, "error": "empty text"}), 400
+    if not text:
+        return jsonify({"ok": False, "error": "empty text"}), 400
 
     intent, action_id, ver, hor, msg = parse_intent(text)
     deps.bumi._add_log(f"💬 '{text}' → {intent}")
 
-    if action_id == 6:
-        deps.bumi.prepare()
-    elif action_id == 5 and deps.bumi.mode in (0, 1):
-        deps.bumi._add_log(f"跳过使能: 当前已是 mode={deps.bumi.mode}")
-    elif action_id is not None:
-        if action_id in deps.ZERO_AXES:
-            ver, hor = 0.0, 0.0
-        deps.bumi.send(action_id, ver=ver, hor=hor)
-    return jsonify({"ok": True, "text": text, "intent": intent,
-                    "action_id": action_id, "ver": ver, "hor": hor, "msg": msg,
-                    "mode": deps.bumi.mode})
+    if action_id is None:
+        return jsonify({
+            "ok": False,
+            "text": text,
+            "intent": intent,
+            "action_id": None,
+            "ver": ver,
+            "hor": hor,
+            "msg": msg or "未识别指令",
+            "mode": deps.bumi.mode,
+            "source": "api_llm",
+        }), 200
+
+    emergency = bool(
+        data.get("emergency")
+        or data.get("estop")
+        or str(data.get("stop", "")).lower() in ("1", "true", "yes")
+        or intent in ("stop", "estop", "emergency")
+    )
+    idx = int(data.get("index", 0) or 0)
+    body, code = execute_action_with_gate(
+        action_id,
+        ver=ver,
+        hor=hor,
+        index=idx,
+        source="api_llm",
+        emergency=emergency,
+    )
+    body.update({
+        "text": text,
+        "intent": intent,
+        "action_id": action_id,
+        "msg": body.get("msg") or msg,
+    })
+    return jsonify(body), code
+
+
+@bp.route("/api/safety_bypass", methods=["GET"])
+def api_safety_bypass_get():
+    snap = safety_snapshot()
+    snap["ok"] = True
+    snap["bypass_active"] = bypass_active()
+    return jsonify(snap)
+
+
+@bp.route("/api/safety_bypass", methods=["POST"])
+def api_safety_bypass_set():
+    """Explicit unsafe override with audit (Step4).
+
+    Body: {
+      ignore_leg_gate?: bool,
+      hw_block_stand?: bool,
+      operator?: str,
+      reason?: str
+    }
+    """
+    data = request.get_json(silent=True) or {}
+    ignore = data.get("ignore_leg_gate", data.get("ignore_leg"))
+    hw_block = data.get("hw_block_stand", data.get("hw_block"))
+    if ignore is None and hw_block is None:
+        return jsonify({
+            "ok": False,
+            "error": "provide ignore_leg_gate and/or hw_block_stand",
+            **safety_snapshot(),
+        }), 400
+    ignore_b = None if ignore is None else bool(ignore)
+    hw_b = None if hw_block is None else bool(hw_block)
+    # Opening leg-gate ignore or turning off hw block requires a reason for audit clarity
+    opening_unsafe = (ignore_b is True) or (hw_b is False)
+    reason = str(data.get("reason") or "").strip()
+    if opening_unsafe and not reason:
+        return jsonify({
+            "ok": False,
+            "error": "开启旁路须填写 reason（留痕）",
+            **safety_snapshot(),
+        }), 400
+    snap = set_safety_bypass(
+        ignore_leg=ignore_b,
+        hw_block_stand=hw_b,
+        operator=str(data.get("operator") or ""),
+        reason=reason,
+        source="api_safety_bypass",
+    )
+    snap["bypass_active"] = bypass_active()
+    return jsonify(snap)
 
 

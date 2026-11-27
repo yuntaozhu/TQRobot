@@ -45,12 +45,14 @@ def load_server_config(force: bool = False) -> Dict[str, Any]:
     out: Dict[str, Any] = {
         "mode": "real_high",
         "port": 9550,
-        "ignore_leg_gate": True,
+        "ignore_leg_gate": False,
         "python_runtime": "3.11",
         "motor_temp_warn": 75,
         "batt_warn": 20,
         "batt_hard": 18,
-        "hw_block_stand": False,
+        "hw_block_stand": True,
+        "require_end_before_save": True,
+        "treat_0x01_as_fault": False,
     }
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -76,6 +78,14 @@ def apply_config_env() -> Dict[str, Any]:
     cfg = load_server_config()
     if not os.environ.get("BUMI_IGNORE_LEG_GATE", "").strip():
         os.environ["BUMI_IGNORE_LEG_GATE"] = (
-            "1" if bool(cfg.get("ignore_leg_gate", True)) else "0"
+            "1" if bool(cfg.get("ignore_leg_gate", False)) else "0"
+        )
+    if not os.environ.get("BUMI_HW_BLOCK_STAND", "").strip():
+        os.environ["BUMI_HW_BLOCK_STAND"] = (
+            "1" if bool(cfg.get("hw_block_stand", True)) else "0"
+        )
+    if not os.environ.get("BUMI_TREAT_0X01_AS_FAULT", "").strip():
+        os.environ["BUMI_TREAT_0X01_AS_FAULT"] = (
+            "1" if bool(cfg.get("treat_0x01_as_fault", False)) else "0"
         )
     return cfg

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { BookOpen, Hand, Hexagon, Lightbulb, Settings, Square } from "lucide-react";
+import { BookOpen, Hand, Hexagon, Lightbulb, PartyPopper, Settings, Square } from "lucide-react";
 import { useCourseUi } from "@/components/course-ui-context";
 import { useRobot } from "@/components/RobotProvider";
 import { SettingsPanel } from "@/components/settings-panel";
@@ -12,6 +12,12 @@ import { useShellUi } from "@/components/shell-ui-context";
 const TABS = [
   { href: "/", label: "设备", icon: Hexagon, match: (p: string) => p === "/" },
   { href: "/courses/", label: "上课", icon: BookOpen, match: (p: string) => p.startsWith("/courses") },
+  {
+    href: "/ceremony/",
+    label: "科技节",
+    icon: PartyPopper,
+    match: (p: string) => p.startsWith("/ceremony"),
+  },
   { href: "/dream/", label: "画画", icon: Lightbulb, match: (p: string) => p.startsWith("/dream") },
   { href: "/stage/", label: "迎宾", icon: Hand, match: (p: string) => p.startsWith("/stage") },
 ];

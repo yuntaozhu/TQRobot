@@ -31,11 +31,43 @@ function pushLog(line) {
   if (procLogs.length > 200) procLogs.splice(0, procLogs.length - 200);
 }
 
-function findBumiServer() {
-  const packed = path.join(process.resourcesPath || "", "BumiServer", "BumiServer.exe");
-  const repo = path.join(__dirname, "..", "..");
+function repoRoot() {
+  return path.join(__dirname, "..", "..");
+}
+
+function findBumiPython() {
+  const envPy = process.env.BUMI_PYTHON;
+  if (envPy && fs.existsSync(envPy)) return envPy;
   const candidates = [
-    packed,
+    path.join("D:", "Anaconda", "envs", "bumi", "python.exe"),
+    path.join(process.env.USERPROFILE || "", ".conda", "envs", "bumi", "python.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "anaconda3", "envs", "bumi", "python.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "miniconda3", "envs", "bumi", "python.exe"),
+  ];
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+/** Dev / source-first: run latest bumi_server_high instead of stale BumiServer.exe. */
+function preferSourceServer() {
+  if (process.env.BUMI_SERVER_SOURCE === "0" || process.env.BUMI_SERVER_SOURCE === "false") {
+    return false;
+  }
+  if (process.env.BUMI_SERVER_SOURCE === "1" || process.env.BUMI_SERVER_SOURCE === "true") {
+    return true;
+  }
+  // Unpackaged electron (= npm run electron / electron:dev) → always latest High.
+  return isDev();
+}
+
+function findBumiServer() {
+  const resources = process.resourcesPath || "";
+  const repo = repoRoot();
+  const candidates = [
+    path.join(resources, "BumiServer-High", "BumiServer-High.exe"),
+    path.join(repo, "dist-autoip", "BumiServer-High", "BumiServer-High.exe"),
+    path.join(repo, "dist", "BumiServer-High", "BumiServer-High.exe"),
+    // Legacy names from older installs / local builds
+    path.join(resources, "BumiServer", "BumiServer.exe"),
     path.join(repo, "dist-autoip", "BumiServer", "BumiServer.exe"),
     path.join(repo, "dist", "BumiServer", "BumiServer.exe"),
   ];
@@ -138,25 +170,52 @@ function stopSpawnedServer() {
 }
 
 function spawnServer() {
-  const exe = findBumiServer();
-  if (!exe) {
-    return {
-      ok: false,
-      error: "找不到 BumiServer.exe。请确认 dist-autoip/BumiServer 存在。",
-    };
-  }
   const pack = resolveCmdPack();
   const env = {
     ...process.env,
     BUMI_CMD_PACK: pack,
   };
-  child = spawn(exe, [], {
-    cwd: path.dirname(exe),
+  const repo = repoRoot();
+  const useSource = preferSourceServer();
+  const py = useSource ? findBumiPython() : null;
+  const highPkg = path.join(repo, "bumi_server_high", "service.py");
+
+  let cmd;
+  let args;
+  let cwd;
+  let label;
+
+  if (py && fs.existsSync(highPkg)) {
+    cmd = py;
+    args = ["-m", "bumi_server_high.service"];
+    cwd = repo;
+    label = `${py} -m bumi_server_high.service`;
+    pushLog(`BumiServer spawn SOURCE ${label} BUMI_CMD_PACK=${env.BUMI_CMD_PACK}`);
+  } else {
+    const exe = findBumiServer();
+    if (!exe) {
+      return {
+        ok: false,
+        error:
+          "找不到 BumiServer-High。开发态请安装 conda 环境 bumi；或确认 dist-autoip/BumiServer-High/BumiServer-High.exe 存在。",
+      };
+    }
+    cmd = exe;
+    args = [];
+    cwd = path.dirname(exe);
+    label = exe;
+    if (useSource) {
+      pushLog("BumiServer SOURCE 不可用，回退 BumiServer.exe");
+    }
+    pushLog(`BumiServer spawn EXE ${label} BUMI_CMD_PACK=${env.BUMI_CMD_PACK}`);
+  }
+
+  child = spawn(cmd, args, {
+    cwd,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
     env,
   });
-  pushLog(`BumiServer spawn BUMI_CMD_PACK=${env.BUMI_CMD_PACK}`);
   spawnedByUs = true;
   child.stdout.on("data", (buf) => pushLog(buf.toString("utf8")));
   child.stderr.on("data", (buf) => pushLog(buf.toString("utf8")));
@@ -165,7 +224,7 @@ function spawnServer() {
     child = null;
     spawnedByUs = false;
   });
-  return { ok: true, exe, pack };
+  return { ok: true, exe: label, pack, source: Boolean(py && fs.existsSync(highPkg)) };
 }
 
 async function waitHttp(ms = 20000) {

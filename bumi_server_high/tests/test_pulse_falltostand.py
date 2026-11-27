@@ -21,6 +21,9 @@ class _FakePulseHost(DdsModeMixin):
         self._t = 0.0
         self._pose = "lying"
         self.gyro = [0.0, 0.0, 0.0]
+        self._stand_cooldown_until = 0.0
+        self._stand_cooldown_reason = ""
+        self._last_link_fail = None
         # scripted transitions: (at_time, mode, pose)
         self._script: List[Tuple[float, int, str]] = []
 
@@ -175,6 +178,43 @@ class TestTwoStagePulse(unittest.TestCase):
         )
         self.assertFalse(ok)
         self.assertTrue(any("stage_a_timeout" in m for m in h.log))
+
+    def test_protect_26_aborts_immediately(self):
+        """P0-3: already in protect — no stand pulses."""
+        h = _FakePulseHost()
+        h.mode = 26
+        h._pose = "lying"
+        ok = h._pulse_falltostand_body(
+            pulses=3,
+            gap_s=0.05,
+            wait_s=5.0,
+            stage_a_observe_s=0.5,
+            stage_a_groups=5,
+            stage_b_window_s=2.0,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("reason=protect" in m for m in h.log))
+        self.assertNotIn(12, h.sent)
+
+    def test_protect_26_stops_after_first_pulse(self):
+        """P0-3: entering 26 mid-group stops further pulses / groups."""
+        h = _FakePulseHost()
+        h.mode = 1
+        h._pose = "lying"
+        h.schedule(0.05, 26, "lying")
+        ok = h._pulse_falltostand_body(
+            pulses=3,
+            gap_s=0.05,
+            wait_s=8.0,
+            stage_a_observe_s=0.4,
+            stage_a_groups=5,
+            stage_b_window_s=2.0,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("reason=protect" in m for m in h.log))
+        # Must not empty-fire many groups after protect
+        self.assertLessEqual(h.sent.count(12), 3)
+        self.assertFalse(any("StageA group 3" in m for m in h.log))
 
     def test_abort_during_stage_a(self):
         h = _FakePulseHost()

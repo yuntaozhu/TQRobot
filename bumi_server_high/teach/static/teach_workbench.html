@@ -336,8 +336,12 @@ code {
   <div class="gate bad" id="gateMsg">等待状态…</div>
   <div id="modeBusyBanner">模式操作进行中…请稍候，勿连点准备 / 起身 / 就绪</div>
   <div id="ddsBanner">DDS 链路断开（无订阅者）…请确认只开一个 BumiServer，并等待重连后再操作</div>
-  <div id="ignoreLegBanner">已忽略腿错门禁（BUMI_IGNORE_LEG_GATE）— 腿错≥10 仍可起身/开录；注意防摔。课堂样机建议关门禁：环境变量设为 0</div>
+  <div id="ignoreLegBanner">安全旁路关闭（默认）— 腿错≥10 拒绝起身/开录；硬件危急时拒起身</div>
   <div id="hwWarnBanner" role="alert"></div>
+  <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+    <button class="btn" type="button" id="btnSafetyBypass" onclick="toggleSafetyBypass()">临时开旁路…</button>
+    <span class="muted" id="safetyBypassHint" style="font-size:13px">旁路须填原因并留痕；交付包会标记</span>
+  </div>
 </header>
 
 <div class="workspace">
@@ -359,9 +363,10 @@ code {
 
       <div class="act-grid">
         <button class="btn btn-primary btn-xl span2" id="btnStart" onclick="startTeach()">① 开始示教</button>
-        <button class="btn btn-primary btn-lg" id="btnSave" onclick="saveTeach()">② 保存</button>
-        <button class="btn btn-primary btn-lg" id="btnPlay" onclick="playTeach()">③ 播放</button>
-        <button class="btn btn-ok btn-xl span2" onclick="passTeach()">④ 本条通过</button>
+        <button class="btn btn-primary btn-lg" id="btnEnd" onclick="endTeach()">② 结束录制</button>
+        <button class="btn btn-primary btn-lg" id="btnSave" onclick="saveTeach()">③ 保存槽位</button>
+        <button class="btn btn-primary btn-lg" id="btnPlay" onclick="playTeach()">④ 播放验证</button>
+        <button class="btn btn-ok btn-xl span2" id="btnPass" onclick="passTeach()">⑤ 确认通过</button>
         <button class="btn btn-lg" onclick="failRerecord()">清勾选重录</button>
         <button class="btn btn-danger btn-lg" onclick="estop()">急停</button>
       </div>
@@ -400,15 +405,15 @@ code {
       <div class="side-title">怎么录 · 说明</div>
       <p class="lead">
         独立窗口操作；课堂仍走 High 桥 <code>/api/cmd</code>。
-        门禁：准备(1) + 站立；腿错≥10 默认可录（忽略门禁黄条），课堂样机建议关忽略。
-        只动手臂、脚不离地、≤2～3 秒。
+        门禁：准备(1) + 站立；腿错≥10 默认拒绝起身/开录（课堂安全默认）。
+        录课遇粘滞腿错可点「临时开旁路」并填原因（会留痕）。只动手臂、脚不离地、≤2～3 秒。
       </p>
       <ol class="steps">
         <li><b>0</b><span>点「进入示教就绪」→ 顶栏绿字后再录</span></li>
-        <li><b>1</b><span>对照 PPT / 要点看清动作</span></li>
-        <li><b>2</b><span>开始示教，拖手臂 ≤3 秒</span></li>
-        <li><b>3</b><span>保存 → 等几秒 → 播放</span></li>
-        <li><b>4</b><span>像则「本条通过」，下一条</span></li>
+        <li><b>1</b><span>① 开始示教，拖手臂 ≤3 秒</span></li>
+        <li><b>2</b><span>② 结束录制（须离开 mode 11）</span></li>
+        <li><b>3</b><span>③ 保存槽位 → ④ 播放验证（须进 23 再回）</span></li>
+        <li><b>4</b><span>⑤ 确认通过（以服务端台账为准）</span></li>
       </ol>
     </section>
 
@@ -446,7 +451,7 @@ code {
 <script>
 const SLOTS = __TEACH_SLOTS_JSON__;
 const REQUIRED = [1,11,14,17,19,22,23,24,25,26,27,28,29,30,31];
-const KEY = "bumi_teach_status_v5";
+const KEY = "bumi_teach_status_v6_cache";
 const MODE_NAMES = {0:"使能",1:"准备",2:"走路",5:"舞蹈",8:"打招呼",9:"握手",10:"欢呼",11:"开始示教",12:"结束示教",14:"保存示教1",23:"播放示教",26:"保护",27:"倒地起身",28:"起身倒地",29:"保存示教2",30:"失能",31:"舞蹈1",32:"舞蹈2",33:"擦泪"};
 const PLAY_COOLDOWN_MS = 4500;
 let cur = 11;
@@ -456,20 +461,27 @@ let lastBatt = -1;
 let lastConnected = false;
 let lastArmErr = 0;
 let lastLegErr = 0;
-let ignoreLegGate = true;
+let ignoreLegGate = false;
+let hwBlockStand = true;
 let lastCmdReaders = -1;
 let lastResetHint = "";
 let lastForceFailed = false;
 let lastHwWarn = null;
 let modeOpBusy = false;
 let playBusyUntil = 0;
+let teachStage = "idle";
 let slotMin = Math.min.apply(null, SLOTS.map(s=>s.index));
 let slotMax = Math.max.apply(null, SLOTS.map(s=>s.index));
+/** Server ledger cache (SoT). localStorage is backup only. */
+let ledgerSt = {};
 
-function loadSt(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){return {}}}
-function saveSt(m){localStorage.setItem(KEY,JSON.stringify(m||{}))}
+function loadSt(){return ledgerSt}
+function saveSt(m){
+  ledgerSt=m||{};
+  try{localStorage.setItem(KEY,JSON.stringify(ledgerSt))}catch(e){}
+}
 function meta(i){return SLOTS.find(s=>s.index===i)||{index:i,name:"槽"+i,hint:""}}
-function stOf(i){return loadSt()[i]||{}}
+function stOf(i){return loadSt()[i]||loadSt()[String(i)]||{}}
 function modeLabel(m){return (MODE_NAMES[m]||"?")+"("+m+")"}
 function poseFromAccel(a){
   a=a||[0,0,0];
@@ -480,11 +492,89 @@ function poseFromAccel(a){
 function poseLabel(p){return p==="lying"?"平躺":(p==="standing"?"站立":(p==="transitional"?"过渡":"—"))}
 function log(msg,c){const el=document.getElementById("log");el.innerHTML+='<div style="color:'+(c||'#8b9bb0')+'">'+msg+"</div>";el.scrollTop=el.scrollHeight}
 function setCur(i){cur=i;render();log("当前槽 #"+i+" "+meta(i).name,"#4dd0e1")}
-function passedCount(){let st=loadSt(),n=0;SLOTS.forEach(s=>{if(st[s.index]&&st[s.index].passed)n++});return n}
+function passedCount(){let st=loadSt(),n=0;SLOTS.forEach(s=>{const x=st[s.index]||st[String(s.index)];if(x&&x.passed)n++});return n}
 function linkOk(){return lastCmdReaders!==0}
 function legBlocks(){return lastLegErr>=10 && !ignoreLegGate}
 function canStartOrPlay(){return linkOk() && lastMode===1 && lastPose==="standing" && !legBlocks()}
-function canSave(){return linkOk() && (lastMode===1||lastMode===11) && lastPose!=="lying"}
+function canEnd(){return linkOk() && lastMode===11}
+function canSave(){return linkOk() && lastMode!==11 && (lastMode===1||lastMode===12) && lastPose!=="lying"}
+function slotSaved(s){return !!(s&&(s.saved||s.save_confirmed_by_robot))}
+function slotPlayed(s){return !!(s&&(s.played||s.play_confirmed_by_robot))}
+async function syncLedger(){
+  try{
+    const r=await fetch("/api/teach_ledger",{cache:"no-store"});
+    const d=await r.json();
+    if(!d.ok) return;
+    const raw=d.status||{};
+    const norm={};
+    Object.keys(raw).forEach(function(k){norm[Number(k)]=raw[k];});
+    saveSt(norm);
+    if(d.teach&&d.teach.teach_stage) teachStage=d.teach.teach_stage;
+    if(typeof d.ignore_leg_gate==="boolean") ignoreLegGate=d.ignore_leg_gate;
+    if(typeof d.hw_block_stand==="boolean") hwBlockStand=d.hw_block_stand;
+    render();
+  }catch(e){}
+}
+function refreshSafetyBanner(){
+  const ig=document.getElementById("ignoreLegBanner");
+  const btn=document.getElementById("btnSafetyBypass");
+  const hint=document.getElementById("safetyBypassHint");
+  const unsafe=ignoreLegGate || !hwBlockStand;
+  if(ig){
+    ig.style.display=unsafe?"block":"none";
+    if(ignoreLegGate && lastLegErr>=10){
+      ig.textContent="安全旁路开启 · 腿错 "+lastLegErr+"/13 仍允许起身/开录 — 注意防摔；建议尽快断电复位并关旁路";
+    }else if(unsafe){
+      ig.textContent="安全旁路开启：ignore_leg="+ignoreLegGate+" · hw_block_stand="+hwBlockStand+"（已留痕；交付包会标记）";
+    }
+  }
+  if(btn) btn.textContent=ignoreLegGate?"关闭腿错旁路":"临时开旁路…";
+  if(hint) hint.textContent=unsafe?"旁路已生效并写入 audit":"旁路须填原因并留痕；交付包会标记";
+}
+async function toggleSafetyBypass(){
+  try{
+    if(ignoreLegGate){
+      const r=await fetch("/api/safety_bypass",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          ignore_leg_gate:false,
+          hw_block_stand:true,
+          operator:(document.getElementById("operator")||{}).value||"",
+          reason:"workbench restore safe defaults"
+        })
+      });
+      const d=await r.json();
+      if(!d.ok){ log(d.error||"关旁路失败","#ef5350"); return; }
+      ignoreLegGate=!!d.ignore_leg_gate;
+      hwBlockStand=!!d.hw_block_stand;
+      refreshSafetyBanner();
+      log("已恢复安全默认（腿错门禁开 / 硬件拒起身开）","#66bb6a");
+      return;
+    }
+    const reason=prompt("开启临时旁路须填写原因（写入 audit）：","");
+    if(reason===null) return;
+    if(!String(reason).trim()){ log("未填写原因，已取消旁路","#ffb74d"); return; }
+    const r=await fetch("/api/safety_bypass",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        ignore_leg_gate:true,
+        hw_block_stand:false,
+        operator:(document.getElementById("operator")||{}).value||"",
+        reason:String(reason).trim()
+      })
+    });
+    const d=await r.json();
+    if(!r.ok || !d.ok){ log(d.error||"开旁路失败","#ef5350"); return; }
+    ignoreLegGate=!!d.ignore_leg_gate;
+    hwBlockStand=!!d.hw_block_stand;
+    refreshSafetyBanner();
+    log("已开安全旁路（注意防摔）","#ffb74d");
+  }catch(e){
+    log("旁路请求失败: "+e,"#ef5350");
+  }
+}
 function applyModeOpBusy(busy){
   modeOpBusy=!!busy;
   document.querySelectorAll("[data-mode-op]").forEach(function(el){
@@ -494,15 +584,7 @@ function applyModeOpBusy(busy){
   if(b) b.style.display=modeOpBusy?"block":"none";
   const d=document.getElementById("ddsBanner");
   if(d) d.style.display=(!linkOk() && lastMode>=0)?"block":"none";
-  const ig=document.getElementById("ignoreLegBanner");
-  if(ig){
-    ig.style.display=ignoreLegGate?"block":"none";
-    if(ignoreLegGate && lastLegErr>=10){
-      ig.textContent="忽略腿错门禁开启 · 当前腿错 "+lastLegErr+"/13 仍允许起身/开录 — 注意防摔；建议尽快断电复位。关忽略：BUMI_IGNORE_LEG_GATE=0";
-    }else if(ignoreLegGate){
-      ig.textContent="已忽略腿错门禁（录课默认）— 腿错≥10 仍可起身/开录。课堂样机建议设 BUMI_IGNORE_LEG_GATE=0";
-    }
-  }
+  refreshSafetyBanner();
   const hw=document.getElementById("hwWarnBanner");
   if(hw){
     const w=lastHwWarn;
@@ -528,8 +610,9 @@ function gateReason(){
   if(lastMode===2) return "禁止录播：走路(2)且未站稳，请等站稳或点「进入示教就绪」";
   if(lastMode===27) return "禁止录播：倒地起身(27)，点「进入示教就绪」等待站稳回准备";
   if(lastMode===26) return "禁止录播：保护模式(26)";
-  if(lastMode!==1 && lastMode!==11) return "禁止录播：需要准备(1)，点「进入示教就绪」。当前 "+modeLabel(lastMode);
-  if(lastMode===11) return "录制中(11)：可保存；播放需回到准备(1)";
+  if(lastMode===11) return "录制中(11)：请点「② 结束录制」，勿直接保存";
+  if(lastMode===12) return "结束示教(12)：可点「③ 保存槽位」";
+  if(lastMode!==1) return "禁止录播：需要准备(1)，点「进入示教就绪」。当前 "+modeLabel(lastMode);
   if(lastHwWarn && lastHwWarn.active && lastHwWarn.level==="critical"){
     return (lastHwWarn.headline||"硬件危急预警")+" — 建议先散热/充电后再起身";
   }
@@ -537,7 +620,7 @@ function gateReason(){
   if(lastHwWarn && lastHwWarn.active) return (lastHwWarn.headline||"硬件预警")+" · 仍可操作，请注意";
   if(lastLegErr>=10 && ignoreLegGate) return "允许录播：腿错 "+lastLegErr+"/13（已忽略门禁，注意防摔）";
   if(lastLegErr>0) return "允许但注意：腿错 "+lastLegErr+"/13，易再摔";
-  return "允许：准备(1)+站立 · 可开始/保存/播放";
+  return "允许：准备(1)+站立 · ①开始 → ②结束 → ③保存 → ④播放 → ⑤通过";
 }
 function updatePreflight(){
   const ul=document.getElementById("preflightList");
@@ -548,7 +631,7 @@ function updatePreflight(){
     {ok:linkOk(), warn:false, t: linkOk()?"DDS 链路正常（有订阅者）":"DDS 链路异常：等待重连 / 检查只开一个服务"},
     {ok:lastConnected, warn:false, t: lastConnected?"机身状态在刷新":"状态弱/离线"},
     {ok:!legBlocks(), warn:lastLegErr>0, t: !legBlocks()?(lastLegErr>=10?("腿错 "+lastLegErr+"/13（门禁已忽略，可录）"):(lastLegErr>0?("腿错 "+lastLegErr+"/13（录制允许）"):("腿错 "+lastLegErr+"/13（录制允许）"))):("腿错 "+lastLegErr+"/13 → 必须复位")},
-    {ok:lastMode===1, warn:lastMode===11, t: "模式 "+modeLabel(lastMode)+(lastMode===1?"":(lastMode===11?"（录制中）":" → 点示教就绪"))},
+    {ok:lastMode===1||lastMode===12, warn:lastMode===11, t: "模式 "+modeLabel(lastMode)+(lastMode===1?"":(lastMode===11?"（录制中→结束）":(lastMode===12?"（可保存）":" → 点示教就绪")))},
     {ok:lastPose==="standing", warn:false, t: "姿态 "+poseLabel(lastPose)+(lastPose==="standing"?"":" → 需站立")},
     {ok:canStartOrPlay(), warn:false, t: canStartOrPlay()?"门禁已通过，可开始/播放":"门禁未通过，勿强行开录"}
   ];
@@ -603,24 +686,36 @@ function render(){
   const m=meta(cur),st=stOf(cur);
   document.getElementById("title").textContent="#"+String(cur).padStart(2,"0")+" "+m.name;
   document.getElementById("ppt").textContent=(cur<=21?("PPT 第 "+cur+" 页"):("扩录槽 #"+cur+"（无对应 PPT 页）"));
-  document.getElementById("hint").textContent="要点："+m.hint+(st.passed?" · 已通过":(st.saved?" · 已保存":""));
+  let tag="";
+  if(st.passed) tag=" · 已通过("+(st.verification_mode||"?")+")";
+  else if(slotPlayed(st)) tag=" · 已播确认";
+  else if(slotSaved(st)) tag=" · 已保存确认";
+  document.getElementById("hint").textContent="要点："+m.hint+tag+(teachStage&&teachStage!=="idle"?(" · 事务="+teachStage):"");
   document.getElementById("prog").textContent="已通过 "+passedCount()+" / "+SLOTS.length;
   const grid=document.getElementById("grid");
   const all=loadSt();
   grid.innerHTML=SLOTS.map(s=>{
-    const s0=all[s.index]||{};
-    let cls="slot"+(s.index===cur?" cur":"")+(s0.passed?" passed":(s0.saved?" saved":""));
+    const s0=all[s.index]||all[String(s.index)]||{};
+    let cls="slot"+(s.index===cur?" cur":"")+(s0.passed?" passed":(slotSaved(s0)?" saved":""));
     return '<div class="'+cls+'" onclick="setCur('+s.index+')"><div class="i">'+String(s.index).padStart(2,"0")+'</div>'+s.name+"</div>";
   }).join("");
   const cool=Math.max(0, playBusyUntil-Date.now());
   const bStart=document.getElementById("btnStart");
+  const bEnd=document.getElementById("btnEnd");
   const bSave=document.getElementById("btnSave");
   const bPlay=document.getElementById("btnPlay");
+  const bPass=document.getElementById("btnPass");
   if(bStart) bStart.disabled=!canStartOrPlay();
+  if(bEnd) bEnd.disabled=!canEnd();
   if(bSave) bSave.disabled=!canSave();
   if(bPlay){
-    bPlay.disabled=!(canStartOrPlay() && cool<=0);
-    bPlay.textContent = cool>0 ? ("③ 冷却 "+Math.ceil(cool/1000)+"s") : "③ 播放本槽";
+    bPlay.disabled=!(canStartOrPlay() && cool<=0 && slotSaved(st));
+    bPlay.textContent = cool>0 ? ("④ 冷却 "+Math.ceil(cool/1000)+"s") : "④ 播放验证";
+  }
+  if(bPass){
+    const canPass=slotSaved(st);
+    bPass.disabled=!canPass;
+    bPass.title=slotPlayed(st)?"":"未机器人确认播放时，将要求人工签字通过";
   }
   applyStatusPills();
 }
@@ -631,7 +726,20 @@ function jumpRequired(){
   const next=REQUIRED.find(i=>!(st[i]&&st[i].passed));
   setCur(next||REQUIRED[0]);
 }
-function mark(i,patch){const st=loadSt();st[i]=Object.assign({},st[i]||{},patch,{updatedAt:new Date().toISOString()});saveSt(st);render()}
+function mark(i,patch){
+  const st=loadSt();
+  st[i]=Object.assign({},st[i]||st[String(i)]||{},patch,{updatedAt:new Date().toISOString()});
+  saveSt(st);render();
+}
+function applyCmdTeach(d){
+  if(!d) return;
+  if(d.teach&&d.teach.teach_stage) teachStage=d.teach.teach_stage;
+  if(d.ledger&&typeof d.index==="number"){
+    mark(d.index||cur,d.ledger);
+  }else if(d.ok&&d.outcome==="confirmed"){
+    syncLedger();
+  }
+}
 function snapLog(tag){
   log("SNAP "+tag+" "+modeLabel(lastMode)+" "+poseLabel(lastPose)+" batt="+lastBatt+"% err="+lastArmErr+"/"+lastLegErr+" conn="+(lastConnected?"1":"0"),"#90caf9");
 }
@@ -886,25 +994,40 @@ function refuseGate(kind){
 }
 function startTeach(){
   if(!canStartOrPlay()){refuseGate("开始示教");return}
-  caution("开始示教 #"+cur+" "+meta(cur).name+"\\n只动手臂、脚不离地、≤3秒。完成后点保存。",async ()=>{
+  caution("开始示教 #"+cur+" "+meta(cur).name+"\n只动手臂、脚不离地、≤3秒。\n完成后点「② 结束录制」再保存。",async ()=>{
     await pollState();
     if(!canStartOrPlay()){refuseGate("开始示教");return}
     snapLog("before_startteach");
-    await cmd("startteach");
+    const d=await cmd("startteach",cur);
+    applyCmdTeach(d);
     await pollState();
     snapLog("after_startteach");
   });
+}
+async function endTeach(){
+  await pollState();
+  if(!canEnd()){refuseGate("结束录制");return}
+  snapLog("before_endteach");
+  const d=await cmd("endteach",cur);
+  applyCmdTeach(d);
+  if(d&&d.ok) log("结束录制已确认 → 可保存 #"+cur,"#4dd0e1");
+  await pollState();
+  await syncLedger();
+  snapLog("after_endteach");
 }
 async function saveTeach(){
   await pollState();
   if(!canSave()){refuseGate("保存");return}
   snapLog("before_saveteach");
   const d=await cmd("saveteach",cur);
+  applyCmdTeach(d);
   if(d&&d.ok){
-    mark(cur,{saved:true});
-    log("已保存 → #"+cur+"（等几秒，确认准备(1)+站立后再播放）","#4dd0e1");
+    log("保存已确认 → #"+cur+"（outcome="+d.outcome+"）","#4dd0e1");
+  }else if(d&&d.outcome==="rejected"){
+    log("保存被拒："+(d.msg||"请先结束录制"),"#ef5350");
   }
   await pollState();
+  await syncLedger();
   snapLog("after_saveteach");
 }
 async function watchPlayPose(){
@@ -925,38 +1048,62 @@ async function playTeach(){
     return;
   }
   await pollState();
+  const s0=stOf(cur);
+  if(!slotSaved(s0)){log("请先保存并经机器人确认后再播放","#ffb74d");return}
   if(!canStartOrPlay()){refuseGate("播放");return}
   playBusyUntil=now+PLAY_COOLDOWN_MS;
   render();
   snapLog("before_playteach");
+  log("播放验证中（等待进入23并自然结束）…","#ffb74d");
   const d=await cmd("playteach",cur);
+  applyCmdTeach(d);
   if(d&&d.ok){
-    mark(cur,{played:true});
-    log("播放 → #"+cur+"（监视姿态中，不自动强切准备）","#4dd0e1");
+    log("播放已确认 → #"+cur+"（23→离开）","#4dd0e1");
     await watchPlayPose();
-    if(canStartOrPlay()){
-      await cmd("switch");
-      await pollState();
-      snapLog("after_play_switch");
-    }else{
-      log("播后非准备/非站立，跳过自动准备，请人工处理","#ffb74d");
-    }
+  }else{
+    log("播放未确认 outcome="+(d&&d.outcome)+" "+((d&&d.msg)||""),"#ef5350");
   }
+  await syncLedger();
   setTimeout(render, 100);
 }
-function passTeach(){
+async function passTeach(){
   const s=stOf(cur);
-  if(!s.saved){log("请先保存再标记通过","#ffb74d");return}
-  if(!s.played){log("建议先成功播放一次再标记通过","#ffb74d")}
-  mark(cur,{saved:true,played:true,passed:true});
-  log("通过 → #"+cur+" "+meta(cur).name,"#81c784");
-  const st=loadSt();
-  const next=REQUIRED.find(i=>i>cur&&!(st[i]&&st[i].passed))||REQUIRED.find(i=>!(st[i]&&st[i].passed));
-  if(next) setTimeout(()=>setCur(next),400);
+  if(!slotSaved(s)){log("请先保存再标记通过","#ffb74d");return}
+  let force=false;
+  if(!slotPlayed(s)){
+    const ok=await cautionAsync("未检测到机器人完整回放确认（mode 23→1）。\n是否强制人工签字通过？\n将记为 manual_override。");
+    if(!ok){log("已取消通过","#ffb74d");return}
+    force=true;
+  }
+  const operator=(document.getElementById("operator")||{}).value||"";
+  try{
+    const r=await fetch("/api/teach_ledger/verify",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({index:cur,operator:operator,force_manual:force})
+    });
+    const d=await r.json();
+    if(!d.ok){log(d.msg||"通过失败","#ef5350");return}
+    await syncLedger();
+    log("通过 → #"+cur+" "+meta(cur).name+" ("+(d.verification_mode||"")+")","#81c784");
+    const st=loadSt();
+    const next=REQUIRED.find(i=>i>cur&&!(st[i]&&st[i].passed))||REQUIRED.find(i=>!(st[i]&&st[i].passed));
+    if(next) setTimeout(()=>setCur(next),400);
+  }catch(e){log("通过失败 "+e,"#ef5350")}
 }
-function failRerecord(){
-  mark(cur,{saved:false,played:false,passed:false});
-  log("已清除网页勾选 #"+cur+"（机身槽未删）。重录前必须准备(1)+站立","#ffb74d");
+async function failRerecord(){
+  caution("仅重置服务端验收台账状态。\n机身内原槽位轨迹不会删除；下次同槽保存时才会覆盖。",async ()=>{
+    try{
+      const r=await fetch("/api/teach_ledger/reset",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({index:cur})
+      });
+      const d=await r.json();
+      await syncLedger();
+      log(d.msg||("已重置验收台账 #"+cur),"#ffb74d");
+    }catch(e){log("重置失败 "+e,"#ef5350")}
+  });
 }
 async function estop(){
   await cmd("default",null,{emergency:true});
@@ -965,6 +1112,7 @@ async function estop(){
   snapLog("after_estop");
 }
 async function exportHandoff(){
+  await syncLedger();
   const body={
     status:loadSt(),
     operator:document.getElementById("operator").value.trim(),
@@ -974,9 +1122,9 @@ async function exportHandoff(){
     const r=await fetch("/api/teach_handoff/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const d=await r.json();
     if(!d.ok){log("导出失败 "+(d.error||""),"#ef5350");return}
-    const msg="桌面："+d.desktopDir+"\\n目录："+d.latestDir+(d.zipPath?("\\nZIP："+d.zipPath):"");
+    const msg="桌面："+d.desktopDir+"\n目录："+d.latestDir+(d.zipPath?("\nZIP："+d.zipPath):"");
     document.getElementById("outPath").textContent=msg;
-    log("已导出交付包 通过 "+d.passed+"/"+d.total,"#81c784");
+    log("已导出交付包 通过 "+d.passed+"/"+d.total+"（含 confirmation_source）","#81c784");
   }catch(e){log("导出失败 "+e,"#ef5350")}
 }
 async function openHandoff(){
@@ -1001,7 +1149,7 @@ function downloadAllLogs(){
   window.location.href="/api/log/download";
 }
 setCur(11);
-startStateStream();
+syncLedger().then(function(){startStateStream();});
 </script>
 </body>
 </html>

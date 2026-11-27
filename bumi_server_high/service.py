@@ -7,7 +7,28 @@ import socket
 import sys
 import threading
 
-from bumi_control.types import cmd_axes_len
+
+def _require_cyclonedds() -> None:
+    """Fail fast with a usable hint when launched from base/conda without DDS."""
+    try:
+        import cyclonedds  # noqa: F401
+    except ImportError:
+        print(
+            "ERROR: 缺少 cyclonedds。\n"
+            "课堂 High 桥须用 Python 3.11 的 bumi 环境，不要用 (base)：\n"
+            "  conda activate bumi\n"
+            "  cd D:\\bumi\\bumi\n"
+            "  python -m bumi_server_high.service\n"
+            "或直接：\n"
+            "  D:\\Anaconda\\envs\\bumi\\python.exe -m bumi_server_high.service\n"
+            f"当前解释器: {sys.executable}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from None
+
+
+_require_cyclonedds()
+
 from bumi_server_high.backends.dds_high import BumiDDS
 from bumi_server_high.core.paths import (
     LOCAL_IP,
@@ -18,7 +39,7 @@ from bumi_server_high.core.paths import (
     init_logger,
     tq_log,
 )
-from bumi_server_high.core.constants import ignore_leg_gate
+from bumi_server_high.core.constants import cmd_axes_len, ignore_leg_gate
 from bumi_server_high.core.runtime_log import LOG_FILE
 from bumi_server_high.core.server_config import apply_config_env
 from bumi_server_high.server import deps
@@ -51,10 +72,14 @@ def main():
         f"ignore_leg_gate={ignore_leg_gate()} "
         f"(env BUMI_IGNORE_LEG_GATE={os.environ.get('BUMI_IGNORE_LEG_GATE', '')!r})"
     )
+    from bumi_server_high.core.hw_guard import hw_block_stand_enabled
+
     log.info(
-        f"Leg gate: ignore={ignore_leg_gate()} "
-        f"(yaml default={cfg.get('ignore_leg_gate')}; "
-        "录课临时开 / 课堂样机建议 BUMI_IGNORE_LEG_GATE=0)"
+        f"Safety: ignore_leg_gate={ignore_leg_gate()} "
+        f"hw_block_stand={hw_block_stand_enabled()} "
+        f"(yaml ignore={cfg.get('ignore_leg_gate')} "
+        f"hw_block={cfg.get('hw_block_stand')}; "
+        "临时旁路 POST /api/safety_bypass + reason)"
     )
     if get_robot_media_player:
         try:

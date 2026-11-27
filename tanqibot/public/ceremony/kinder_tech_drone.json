@@ -1,0 +1,176 @@
+{
+  "id": "kinder_tech_drone",
+  "title": "无人机板块",
+  "version": 2,
+  "kind": "prompt",
+  "duration_min": [15, 20],
+  "duration_label": "约 19 分钟",
+  "summary": "闯关夺水晶；无人机由老师飞，小布米提词助威。",
+  "link_gate": {
+    "require_connected": true,
+    "require_health_ok": true,
+    "require_cmd_readers": 1,
+    "block_modes": [26]
+  },
+  "jog": {
+    "enabled": true,
+    "hint": "按住走，松手停；站位漂了可微调。"
+  },
+  "sound_check": {
+    "enabled": false
+  },
+  "crystals": {
+    "enabled": true,
+    "total": 5,
+    "label": "闯关水晶"
+  },
+  "cues": [
+    {
+      "id": "cheer",
+      "label": "欢呼",
+      "group": "main",
+      "action": "cheer",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 2500,
+      "hint": "小布米举起双手"
+    },
+    {
+      "id": "hello",
+      "label": "打招呼",
+      "group": "main",
+      "action": "swing",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 2500,
+      "hint": "双臂抬起挥手，可连按 2 次"
+    },
+    {
+      "id": "takeoff",
+      "label": "起飞啦",
+      "group": "main",
+      "action": "cheer",
+      "ver": 0.3,
+      "hor": 0,
+      "cooldown_ms": 3000,
+      "hint": "无人机起飞后欢呼"
+    },
+    {
+      "id": "stop",
+      "label": "停止",
+      "group": "safety",
+      "action": "default",
+      "ver": 0,
+      "hor": 0,
+      "emergency": true,
+      "cooldown_ms": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "d1",
+      "title": "紧急军情集结",
+      "hint": "承接乐高警报，点名集结。",
+      "teacher_listen": "听到主讲老师说：",
+      "script": "刚才我们用零件亲手合成的宇宙飞船就在眼前！愿意帮助小布米夺回家园之光吗？",
+      "next_hint": "下一步：前往发射台",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    },
+    {
+      "id": "d2",
+      "title": "前往发射台",
+      "hint": "全体听令，出发前往发射台。",
+      "teacher_listen": "听到主讲老师说：",
+      "script": "现在出发，前往发射台！",
+      "next_hint": "下一步：无人机飞起来后，按「起飞啦」",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    },
+    {
+      "id": "d3",
+      "title": "点火起飞",
+      "hint": "倒计时点火后无人机起飞。",
+      "script": "全场 10～1 点火！起飞后按「起飞啦」。",
+      "next_hint": "下一步：头顶打招呼，夺友谊水晶",
+      "show_jog": true,
+      "primary_cue": "takeoff"
+    },
+    {
+      "id": "d4",
+      "title": "头顶打招呼",
+      "hint": "飞船飞过头顶，孩子说你好。",
+      "script": "完成后镶友谊水晶，齐喊：和飞船交上朋友啦！",
+      "next_hint": "下一步：能量充能操",
+      "show_jog": true,
+      "primary_cue": "hello",
+      "award_crystal": true
+    },
+    {
+      "id": "d5",
+      "title": "能量充能操",
+      "hint": "升拍手、降跺脚、转圈、翻跟头跳。",
+      "script": "小布米领喊；满格后镶能量水晶：飞船能量满格啦！",
+      "next_hint": "下一步：星际穿越",
+      "show_jog": true,
+      "primary_cue": "cheer",
+      "award_crystal": true
+    },
+    {
+      "id": "d6",
+      "title": "星际穿越",
+      "hint": "超光速音波扫碎片、穿门报数。",
+      "script": "通关镶智慧水晶：闯过重重关卡啦！",
+      "next_hint": "下一步：打倒三大护卫",
+      "show_jog": true,
+      "primary_cue": "cheer",
+      "award_crystal": true
+    },
+    {
+      "id": "d7",
+      "title": "打倒三大护卫",
+      "hint": "纸杯塔三座，口号助威。",
+      "script": "齐喊：冒险小队，勇敢出发！镶勇气水晶。",
+      "next_hint": "下一步：打倒大魔王",
+      "show_jog": true,
+      "primary_cue": "cheer",
+      "award_crystal": true
+    },
+    {
+      "id": "d8",
+      "title": "打倒大魔王",
+      "hint": "真身立牌冲撞，口号必胜。",
+      "script": "齐喊：冒险小队，必胜必胜！镶胜利水晶。",
+      "next_hint": "下一步：逃生隧道",
+      "show_jog": true,
+      "primary_cue": "cheer",
+      "award_crystal": true
+    },
+    {
+      "id": "d9",
+      "title": "逃生隧道",
+      "hint": "人体隧道 / 圈，无人机穿越。",
+      "script": "全场报数；逃出后欢呼。",
+      "next_hint": "下一步：解救探奇之心",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    },
+    {
+      "id": "d10",
+      "title": "解救探奇之心",
+      "hint": "咒语点亮能量板，绕场互动。",
+      "script": "可先「打招呼」挥手，再「欢呼」定格。",
+      "next_hint": "下一步：荣耀收尾",
+      "show_jog": true,
+      "primary_cue": "hello"
+    },
+    {
+      "id": "d11",
+      "title": "荣耀收尾",
+      "hint": "感谢全场，承接下一站。",
+      "script": "恭喜全体小朋友！接下来还有更多科技冒险——按场次填入下一站。",
+      "show_jog": true,
+      "primary_cue": "cheer"
+    }
+  ]
+}

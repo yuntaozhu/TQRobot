@@ -29,6 +29,7 @@ class Intent(str, Enum):
     RECOVER = "recover"
     PLAYTEACH = "playteach"
     STARTTEACH = "startteach"
+    ENDTEACH = "endteach"
     SAVETEACH = "saveteach"
     FALLTOSTAND = "falltostand"
     STANDTOFALL = "standtofall"
@@ -41,6 +42,7 @@ MODE_ENABLE = 0
 MODE_PREPARE = 1
 MODE_WALK = 2
 MODE_TEACH_RECORD = 11
+MODE_TEACH_END = 12
 MODE_PLAY_TEACH = 23
 MODE_PROTECT = 26
 MODE_FALL_TO_STAND = 27
@@ -108,7 +110,8 @@ def evaluate(
             f"模式操作进行中({session.value})，请稍候再试（急停除外）",
         )
 
-    # Stick in play-teach(23): no re-entry play, no pretend 0→1 prepare
+    # Stick in play-teach(23): no re-entry play, no pretend 0→1 prepare,
+    # no generic performance cmds (swing/cheer/dance) — only DEFAULT / walk escape.
     if robot_mode == MODE_PLAY_TEACH or session == SessionState.TEACH_PLAY:
         if intent == Intent.PLAYTEACH:
             return _deny(
@@ -128,6 +131,12 @@ def evaluate(
                 "in_playback",
                 "播放示教中，禁止开始示教录制",
             )
+        if intent == Intent.GENERIC_CMD:
+            return _deny(
+                session if session != SessionState.IDLE else SessionState.TEACH_PLAY,
+                "in_playback",
+                "播放示教(23)中禁止动作口令，请先按停止退出",
+            )
 
     if robot_mode == MODE_PROTECT:
         if intent in (Intent.PLAYTEACH, Intent.STARTTEACH, Intent.PREPARE,
@@ -135,11 +144,13 @@ def evaluate(
             return _deny(session, "protect", "保护模式(26)，请先复位后再操作")
 
     if intent == Intent.STARTTEACH:
-        if robot_mode != MODE_PREPARE:
+        # Field+SDK: STARTTEACH is accepted from prepare(1) or walk(2) while standing.
+        # Requiring prepare-only blocked classroom when soft/force leave-walk failed.
+        if robot_mode not in (MODE_PREPARE, MODE_WALK):
             return _deny(
                 session,
                 "bad_mode",
-                f"开始示教需要准备(1)，当前 mode={robot_mode}",
+                f"开始示教需要准备(1)或走路(2)+站立，当前 mode={robot_mode}",
             )
         if pose != "standing":
             return _deny(
@@ -149,12 +160,42 @@ def evaluate(
             )
         return _ok(session, "允许开始示教")
 
-    if intent == Intent.SAVETEACH:
-        if robot_mode not in (MODE_PREPARE, MODE_TEACH_RECORD):
+    if intent == Intent.ENDTEACH:
+        if robot_mode != MODE_TEACH_RECORD and session != SessionState.TEACH_RECORD:
             return _deny(
                 session,
                 "bad_mode",
-                f"保存示教需准备(1)或录制(11)，当前 mode={robot_mode}",
+                f"结束示教需要录制中(11)，当前 mode={robot_mode}",
+            )
+        return _ok(session, "允许结束示教")
+
+    if intent == Intent.SAVETEACH:
+        # When require_end_before_save: must leave 11 first (ENDTEACH).
+        # Official SDK sample: SAVETEACH while recording ends+saves in one step.
+        try:
+            from bumi_server_high.core.teach_pipeline import require_end_before_save
+
+            need_end = bool(require_end_before_save())
+        except Exception:
+            need_end = True
+        if robot_mode == MODE_TEACH_RECORD and need_end:
+            return _deny(
+                session,
+                "bad_order",
+                "仍在录制(11)：请先结束示教(ENDTEACH)再保存",
+            )
+        # After ENDTEACH firmware may land in 12, 1, or walk(2).
+        if robot_mode not in (
+            MODE_PREPARE,
+            MODE_TEACH_END,
+            MODE_WALK,
+            MODE_ENABLE,
+            MODE_TEACH_RECORD,
+        ):
+            return _deny(
+                session,
+                "bad_mode",
+                f"保存示教需准备(1)/结束(12)/走路(2)/使能(0)/录制(11)，当前 mode={robot_mode}",
             )
         if pose == "lying":
             return _deny(session, "bad_pose", "平躺中禁止保存示教")
